@@ -12,3 +12,8 @@ phong-van:
   label: Phỏng vấn
   permalink: /phong-van
   description: Kinh nghiệm và câu hỏi phỏng vấn
+
+du-an:
+  label: Dự án
+  permalink: /du-an
+  description: Dự án thực hành
