@@ -63,7 +63,3 @@ Nếu thời gian gấp, ưu tiên các phần ⭐⭐⭐ trước: **1 → 2 →
 - **Gõ lại code và sửa thử**: đổi một dòng, đoán kết quả trước khi chạy.
 - **Ôn lại bằng phần "Tự kiểm tra"** sau 1 ngày, 3 ngày và 1 tuần.
 - **Nói thành tiếng phần "Tóm tắt 30 giây"** như đang ngồi phỏng vấn.
-
-:::note[Về nguồn]
-Nội dung được viết lại theo cách hiểu riêng, không dịch nguyên văn. Mỗi bài đều có mục **Nguồn tham khảo** dẫn tới bài gốc của Jakob Jenkov để bạn đọc sâu hơn.
-:::
