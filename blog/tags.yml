@@ -1,19 +1,14 @@
-facebook:
-  label: Facebook
-  permalink: /facebook
-  description: Facebook tag description
+gioi-thieu:
+  label: Giới thiệu
+  permalink: /gioi-thieu
+  description: Thông tin về Knowledge Base
 
-hello:
-  label: Hello
-  permalink: /hello
-  description: Hello tag description
+java:
+  label: Java
+  permalink: /java
+  description: Bài viết về Java
 
-docusaurus:
-  label: Docusaurus
-  permalink: /docusaurus
-  description: Docusaurus tag description
-
-hola:
-  label: Hola
-  permalink: /hola
-  description: Hola tag description
+phong-van:
+  label: Phỏng vấn
+  permalink: /phong-van
+  description: Kinh nghiệm và câu hỏi phỏng vấn
