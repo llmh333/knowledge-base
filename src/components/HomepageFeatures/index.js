@@ -16,7 +16,7 @@ export const PHASES = [
   {title: 'Date & Time', desc: 'java.time, múi giờ', stars: 2, count: 3, ready: true, to: '/docs/java-core/date-time/legacy-vs-java-time'},
   {title: 'Reflection', desc: 'Reflection, dynamic proxy', stars: 2, count: 3, ready: true, to: '/docs/java-core/reflection/reflection-co-ban'},
   {title: 'JDBC', desc: 'PreparedStatement, transaction', stars: 2, count: 3, ready: true, to: '/docs/java-core/jdbc/jdbc-co-ban'},
-  {title: 'Regex, Logging, JSON', desc: 'Công cụ dùng hằng ngày', stars: 1, count: 3, ready: false, to: '/docs/java-core/khac/regex'},
+  {title: 'Regex, Logging, JSON', desc: 'Công cụ dùng hằng ngày', stars: 1, count: 3, ready: true, to: '/docs/java-core/khac/regex'},
 ];
 
 const PRINCIPLES = [
