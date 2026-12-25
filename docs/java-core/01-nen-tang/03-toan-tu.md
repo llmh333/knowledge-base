@@ -92,7 +92,7 @@ int b = ++i;   // i = 7, b = 7
 i = i++;       // i vẫn là 7! Giá trị cũ (7) được gán đè lại sau khi tăng
 ```
 
-`i++` cũng **không phải thao tác nguyên tử** (atomic): nó gồm 3 bước đọc, cộng, ghi. Trong môi trường đa luồng, hai thread cùng `count++` có thể làm mất bớt lần tăng. Xem thêm ở giai đoạn Concurrency.
+`i++` cũng **không phải thao tác nguyên tử** (atomic): nó gồm 3 bước đọc, cộng, ghi. Trong môi trường đa luồng, hai thread cùng `count++` có thể làm mất bớt lần tăng. Xem thêm ở phần Concurrency.
 
 ## Toán tử so sánh và logic
 

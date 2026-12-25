@@ -4,7 +4,7 @@ tags: [io]
 ---
 
 :::info[Đang soạn]
-Bài này thuộc **Giai đoạn 8 · IO và NIO** của lộ trình và sẽ được viết sau.
+Bài này thuộc **Phần 8 · IO và NIO** của lộ trình và sẽ được viết sau.
 :::
 
 ## Nguồn tham khảo

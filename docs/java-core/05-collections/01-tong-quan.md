@@ -50,7 +50,7 @@ flowchart TB
 | Map sắp xếp theo key, tìm theo khoảng | `TreeMap` | |
 | Stack hoặc queue | `ArrayDeque` | Không dùng `Stack`, hạn chế `LinkedList` |
 | Lấy phần tử ưu tiên cao nhất | `PriorityQueue` | |
-| Dùng từ nhiều thread | `ConcurrentHashMap`, `CopyOnWriteArrayList`... | Xem giai đoạn Concurrency |
+| Dùng từ nhiều thread | `ConcurrentHashMap`, `CopyOnWriteArrayList`... | Xem phần Concurrency |
 
 ### Độ phức tạp cần nhớ
 

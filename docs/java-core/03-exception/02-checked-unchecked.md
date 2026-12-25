@@ -167,7 +167,7 @@ Bên gọi buộc phải bắt `Exception`, tức là bắt luôn mọi `Runtime
 <details>
 <summary>Khi bắt InterruptedException, nên làm gì?</summary>
 
-Không được nuốt nó. Hoặc để nó lan lên, hoặc khôi phục cờ ngắt bằng `Thread.currentThread().interrupt()` trước khi xử lý tiếp, để code ở tầng trên biết thread đã bị yêu cầu dừng. Chi tiết ở giai đoạn Concurrency.
+Không được nuốt nó. Hoặc để nó lan lên, hoặc khôi phục cờ ngắt bằng `Thread.currentThread().interrupt()` trước khi xử lý tiếp, để code ở tầng trên biết thread đã bị yêu cầu dừng. Chi tiết ở phần Concurrency.
 </details>
 
 ## Tóm tắt 30 giây

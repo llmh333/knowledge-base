@@ -3,7 +3,7 @@ import Link from '@docusaurus/Link';
 import Heading from '@theme/Heading';
 import styles from './styles.module.css';
 
-// Viết xong một giai đoạn thì đổi ready thành true.
+// Viết xong một phần thì đổi ready thành true.
 export const PHASES = [
   {title: 'Nền tảng ngôn ngữ', desc: 'JVM, kiểu dữ liệu, String, class và object', stars: 3, count: 12, ready: true, to: '/docs/java-core/nen-tang/jvm-jdk-jre'},
   {title: 'OOP', desc: '4 tính chất, interface và abstract class', stars: 3, count: 5, ready: true, to: '/docs/java-core/oop/encapsulation'},
@@ -69,13 +69,13 @@ export default function HomepageFeatures() {
         <div className="container">
           <Heading as="h2" className="text--center">Lộ trình Java Core</Heading>
           <p className="text--center margin-bottom--lg">
-            12 giai đoạn, học theo thứ tự từ trên xuống. Số sao là mức độ hay bị hỏi khi phỏng vấn.
+            12 phần, học theo thứ tự từ trên xuống. Số sao là mức độ hay bị hỏi khi phỏng vấn.
           </p>
           <div className={styles.grid}>
             {PHASES.map((p, i) => (
               <Link key={p.title} to={p.to} className={clsx(styles.card, !p.ready && styles.cardPending)}>
                 <div className={styles.cardTop}>
-                  <span className={styles.phaseNo}>Giai đoạn {i + 1}</span>
+                  <span className={styles.phaseNo}>Phần {i + 1}</span>
                   <Stars n={p.stars} />
                 </div>
                 <Heading as="h3" className={styles.cardTitle}>{p.title}</Heading>

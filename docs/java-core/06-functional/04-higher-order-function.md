@@ -26,7 +26,7 @@ Trong Java, "hàm" ở đây là object của một functional interface (thư�
 | `stream.map(fn)`, `filter(pred)`, `reduce(op)` | Nhận hàm | |
 | `Comparator.comparing(keyExtractor)` | Nhận hàm **và** trả về hàm | |
 | `Optional.map`, `orElseGet(supplier)` | Nhận hàm | |
-| `CompletableFuture.thenApply(fn)` | Nhận hàm | Giai đoạn Concurrency |
+| `CompletableFuture.thenApply(fn)` | Nhận hàm | Phần Concurrency |
 
 ## Tự viết higher-order function
 
@@ -124,7 +124,7 @@ List<User> users = jdbcTemplate.query("SELECT id, name FROM users",
         (rs, rowNum) -> new User(rs.getLong("id"), rs.getString("name")));
 ```
 
-Đây chính là "exception handling template" mà Jenkov mô tả ở giai đoạn Exception, được viết lại gọn gàng nhờ lambda: phần khung do framework lo, phần riêng do bạn truyền vào dưới dạng hàm.
+Đây chính là "exception handling template" mà Jenkov mô tả ở phần Exception, được viết lại gọn gàng nhờ lambda: phần khung do framework lo, phần riêng do bạn truyền vào dưới dạng hàm.
 
 ## Tự kiểm tra
 

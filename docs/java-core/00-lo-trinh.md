@@ -1,7 +1,7 @@
 ---
 title: Lộ trình học Java Core
 sidebar_label: Lộ trình
-description: Lộ trình 12 giai đoạn để hiểu bản chất Java Core, tổng hợp và chắt lọc từ loạt bài Java của Jakob Jenkov.
+description: Lộ trình 12 phần để hiểu bản chất Java Core, tổng hợp và chắt lọc từ loạt bài Java của Jakob Jenkov.
 tags: [java-core, roadmap]
 ---
 
@@ -29,9 +29,9 @@ flowchart TB
   A --> L[12. Regex, Logging, JSON]
 ```
 
-## Các giai đoạn
+## Các phần
 
-| # | Giai đoạn | Nội dung chính | Mức độ hỏi phỏng vấn | Thời gian gợi ý |
+| # | Phần | Nội dung chính | Mức độ hỏi phỏng vấn | Thời gian gợi ý |
 |---|---|---|---|---|
 | 1 | [Nền tảng ngôn ngữ](./01-nen-tang/01-jvm-jdk-jre.md) | JVM, kiểu dữ liệu, String, class/object | ⭐⭐⭐ Rất hay hỏi | 1 tuần |
 | 2 | [OOP](./02-oop/01-encapsulation.md) | 4 tính chất, interface vs abstract class | ⭐⭐⭐ Rất hay hỏi | 3–4 ngày |
@@ -46,7 +46,7 @@ flowchart TB
 | 11 | [JDBC](./11-jdbc/01-jdbc-co-ban.md) | PreparedStatement, transaction | ⭐⭐ Hay hỏi | 2 ngày |
 | 12 | [Regex, Logging, JSON](./12-khac/01-regex.md) | Công cụ dùng hằng ngày | ⭐ Thỉnh thoảng | 2 ngày |
 
-Nếu thời gian gấp, ưu tiên các giai đoạn ⭐⭐⭐ trước: **1 → 2 → 3 → 5 → 6 → 7**.
+Nếu thời gian gấp, ưu tiên các phần ⭐⭐⭐ trước: **1 → 2 → 3 → 5 → 6 → 7**.
 
 ## Mỗi bài được viết theo cùng một khung
 

@@ -1,5 +1,5 @@
 {
-  "label": "Giai đoạn 8 · IO và NIO",
+  "label": "Phần 8 · IO và NIO",
   "link": {
     "type": "generated-index",
     "description": "Đọc ghi dữ liệu với IO stream, NIO và Files API."

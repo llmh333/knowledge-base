@@ -4,7 +4,7 @@ tags: [tools]
 ---
 
 :::info[Đang soạn]
-Bài này thuộc **Giai đoạn 12 · Regex, Logging, JSON** của lộ trình và sẽ được viết sau.
+Bài này thuộc **Phần 12 · Regex, Logging, JSON** của lộ trình và sẽ được viết sau.
 :::
 
 ## Nguồn tham khảo

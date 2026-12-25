@@ -4,7 +4,7 @@ tags: [reflection]
 ---
 
 :::info[Đang soạn]
-Bài này thuộc **Giai đoạn 10 · Reflection** của lộ trình và sẽ được viết sau.
+Bài này thuộc **Phần 10 · Reflection** của lộ trình và sẽ được viết sau.
 :::
 
 ## Nguồn tham khảo

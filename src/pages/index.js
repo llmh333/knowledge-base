@@ -28,7 +28,7 @@ function HomepageHeader() {
           </Link>
         </div>
         <p className={styles.stats}>
-          {written} bài đã viết · {PHASES.length} giai đoạn · ví dụ chạy trên Java 21
+          {written} bài đã viết · {PHASES.length} phần · ví dụ chạy trên Java 21
         </p>
       </div>
     </header>

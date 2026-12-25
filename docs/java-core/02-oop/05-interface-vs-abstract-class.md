@@ -98,7 +98,7 @@ Interface kế thừa được **nhiều** interface khác bằng `extends A, B`
 <details>
 <summary>Functional interface là gì, và nó liên quan gì tới bài này?</summary>
 
-Là interface có đúng **một** method trừu tượng (có thể có thêm default và static method), ví dụ `Runnable`, `Comparator`. Chỉ interface loại này mới dùng được với lambda. Đây là lý do interface trở nên quan trọng hơn nữa từ Java 8. Chi tiết ở giai đoạn 6.
+Là interface có đúng **một** method trừu tượng (có thể có thêm default và static method), ví dụ `Runnable`, `Comparator`. Chỉ interface loại này mới dùng được với lambda. Đây là lý do interface trở nên quan trọng hơn nữa từ Java 8. Chi tiết ở phần 6.
 </details>
 
 ## Tóm tắt 30 giây

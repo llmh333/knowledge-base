@@ -105,7 +105,7 @@ Java **không phải** ngôn ngữ lập trình hàm thuần túy như Haskell. 
 | Kết hợp hàm (`andThen`, `compose`) | Java 8 | [Functional composition](./05-functional-composition.md) |
 | Stream API | Java 8 | [Stream API](./06-stream-api.md) |
 | `Optional` | Java 8 | Stream API |
-| Record, collection immutable (`List.of`) | Java 9–16 | Giai đoạn 1, 5 |
+| Record, collection immutable (`List.of`) | Java 9–16 | Phần 1, 5 |
 
 Một điều cần biết: trong Java, hàm không thực sự là "giá trị" độc lập. Lambda thực chất là một **object** cài đặt một functional interface. Đây là cách Java thêm lập trình hàm mà không phải thay đổi hệ thống kiểu dữ liệu.
 

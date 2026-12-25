@@ -4,7 +4,7 @@ tags: [date-time]
 ---
 
 :::info[Đang soạn]
-Bài này thuộc **Giai đoạn 9 · Date và Time** của lộ trình và sẽ được viết sau.
+Bài này thuộc **Phần 9 · Date và Time** của lộ trình và sẽ được viết sau.
 :::
 
 ## Nguồn tham khảo

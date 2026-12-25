@@ -4,7 +4,7 @@ title: "Ra mắt Knowledge Base: lộ trình ôn tập Java Core"
 tags: [gioi-thieu, java, phong-van]
 ---
 
-Knowledge Base là nơi tổng hợp kiến thức nền tảng Backend Java, viết cho những ai đang ôn tập để phỏng vấn ở mức 1–2 năm kinh nghiệm. Phần đầu tiên là **lộ trình Java Core gồm 12 giai đoạn**, trong đó 7 giai đoạn đã hoàn thành.
+Knowledge Base là nơi tổng hợp kiến thức nền tảng Backend Java, viết cho những ai đang ôn tập để phỏng vấn ở mức 1–2 năm kinh nghiệm. Nội dung đầu tiên là **lộ trình Java Core gồm 12 phần**, trong đó 7 phần đã hoàn thành.
 
 {/* truncate */}
 
@@ -17,7 +17,7 @@ Knowledge Base là nơi tổng hợp kiến thức nền tảng Backend Java, vi
 - **Lập trình hàm và Stream API**: lambda, functional interface, collector.
 - **Concurrency**: thread, Java Memory Model, synchronized và volatile, ExecutorService, CompletableFuture, concurrent collections.
 
-Các giai đoạn IO, Date và Time, Reflection, JDBC sẽ được bổ sung tiếp, sau đó là Spring và Database.
+Các phần IO, Date và Time, Reflection, JDBC sẽ được bổ sung tiếp, sau đó là Spring và Database.
 
 ## Mỗi bài có gì khác?
 

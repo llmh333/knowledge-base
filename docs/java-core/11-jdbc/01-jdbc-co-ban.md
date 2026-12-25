@@ -4,7 +4,7 @@ tags: [jdbc]
 ---
 
 :::info[Đang soạn]
-Bài này thuộc **Giai đoạn 11 · JDBC** của lộ trình và sẽ được viết sau.
+Bài này thuộc **Phần 11 · JDBC** của lộ trình và sẽ được viết sau.
 :::
 
 ## Nguồn tham khảo

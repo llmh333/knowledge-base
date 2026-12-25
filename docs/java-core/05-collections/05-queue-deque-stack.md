@@ -108,7 +108,7 @@ public class QueueDequeDemo {
 ```
 
 :::tip[Áp dụng thực tế]
-Bài toán "top K phần tử lớn nhất" dùng min-heap kích thước K, đạt O(n log K) thay vì sắp xếp cả mảng O(n log n). Đây là dạng bài hay gặp khi phỏng vấn thuật toán. Còn queue dùng chung giữa nhiều thread (producer-consumer) thì dùng `BlockingQueue`, sẽ học ở giai đoạn Concurrency.
+Bài toán "top K phần tử lớn nhất" dùng min-heap kích thước K, đạt O(n log K) thay vì sắp xếp cả mảng O(n log n). Đây là dạng bài hay gặp khi phỏng vấn thuật toán. Còn queue dùng chung giữa nhiều thread (producer-consumer) thì dùng `BlockingQueue`, sẽ học ở phần Concurrency.
 :::
 
 ## Tự kiểm tra
