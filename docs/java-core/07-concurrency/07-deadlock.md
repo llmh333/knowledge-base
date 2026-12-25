@@ -120,7 +120,7 @@ Database cũng bị deadlock: transaction 1 khóa dòng A rồi muốn sửa dò
 
 ## Starvation, livelock và fairness
 
-- **Starvation** (chết đói): một thread **không bao giờ được chạy** vì luôn bị thread khác giành mất tài nguyên. Nguyên nhân Jenkov nêu: thread ưu tiên cao chiếm hết CPU, `synchronized` không đảm bảo thứ tự nên có thread chờ mãi không vào được, `notify()` có thể không bao giờ đánh thức đúng thread đang chờ.
+- **Starvation** (chết đói): một thread **không bao giờ được chạy** vì luôn bị thread khác giành mất tài nguyên. Nguyên nhân thường gặp: thread ưu tiên cao chiếm hết CPU, `synchronized` không đảm bảo thứ tự nên có thread chờ mãi không vào được, `notify()` có thể không bao giờ đánh thức đúng thread đang chờ.
 - **Livelock**: các thread **không bị chặn**, vẫn chạy, nhưng liên tục nhường nhau nên không ai làm được việc. Giống hai người gặp nhau ở hành lang, cùng tránh sang một bên, rồi lại cùng tránh sang bên kia. Hay gặp khi thử lại sau timeout với thời gian chờ cố định. Cách sửa: chờ một khoảng **ngẫu nhiên** trước khi thử lại.
 - **Fairness** (công bằng): `new ReentrantLock(true)` cấp lock theo thứ tự đến (FIFO), tránh starvation, nhưng **chậm hơn** đáng kể so với lock không công bằng. Chỉ dùng khi thực sự cần.
 
@@ -129,7 +129,7 @@ Database cũng bị deadlock: transaction 1 khóa dòng A rồi muốn sửa dò
 <details>
 <summary>Một thread có tự deadlock với chính nó khi gọi synchronized lồng nhau trên cùng một object không?</summary>
 
-Không, vì `synchronized` là reentrant: thread đang giữ lock có thể lấy lại chính lock đó. Nhưng nếu tự viết một lock **không** reentrant, thread đó sẽ tự chặn chính mình (Jenkov gọi là reentrance lockout).
+Không, vì `synchronized` là reentrant: thread đang giữ lock có thể lấy lại chính lock đó. Nhưng nếu tự viết một lock **không** reentrant, thread đó sẽ tự chặn chính mình (reentrance lockout).
 </details>
 
 <details>

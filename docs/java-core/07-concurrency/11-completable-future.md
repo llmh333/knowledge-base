@@ -4,10 +4,6 @@ description: Hạn chế của Future, tạo CompletableFuture với supplyAsync
 tags: [concurrency, interview]
 ---
 
-:::note
-Jenkov không có bài riêng về `CompletableFuture`. Bài này được viết bổ sung vì đây là chủ đề rất hay gặp khi phỏng vấn backend.
-:::
-
 ## Câu hỏi phỏng vấn thường gặp
 
 - `CompletableFuture` khác `Future` thế nào?

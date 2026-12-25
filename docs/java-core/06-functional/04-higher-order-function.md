@@ -21,7 +21,7 @@ Trong Java, "hàm" ở đây là object của một functional interface (thư�
 
 | Higher-order function | Loại | Ghi chú |
 |---|---|---|
-| `Collections.sort(list, comparator)` | Nhận hàm | Ví dụ Jenkov dùng |
+| `Collections.sort(list, comparator)` | Nhận hàm | Sắp xếp theo tiêu chí truyền vào |
 | `comparator.reversed()` | **Trả về** hàm | Trả về một `Comparator` mới đảo ngược kết quả |
 | `stream.map(fn)`, `filter(pred)`, `reduce(op)` | Nhận hàm | |
 | `Comparator.comparing(keyExtractor)` | Nhận hàm **và** trả về hàm | |
@@ -124,7 +124,7 @@ List<User> users = jdbcTemplate.query("SELECT id, name FROM users",
         (rs, rowNum) -> new User(rs.getLong("id"), rs.getString("name")));
 ```
 
-Đây chính là "exception handling template" mà Jenkov mô tả ở phần Exception, được viết lại gọn gàng nhờ lambda: phần khung do framework lo, phần riêng do bạn truyền vào dưới dạng hàm.
+Đây là mẫu "template" xử lý exception, viết gọn nhờ lambda: phần khung do framework lo, phần riêng do bạn truyền vào dưới dạng hàm.
 
 ## Tự kiểm tra
 

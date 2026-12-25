@@ -106,7 +106,7 @@ Decorator xuất hiện ở nhiều nơi khác: `Collections.unmodifiableList(li
 
 Gần như mọi method IO đều ném `IOException` (checked), vì thao tác với thế giới bên ngoài luôn có thể thất bại: file không tồn tại, hết dung lượng đĩa, mất kết nối.
 
-Jenkov chỉ ra cái bẫy của cách viết trước Java 7: đóng stream trong `finally`, nhưng `close()` cũng ném `IOException`, nên exception từ `close()` có thể **đè mất** exception gốc trong khối `try`. Try-with-resources giải quyết đúng vấn đề này bằng suppressed exception.
+Cái bẫy của cách viết trước Java 7: đóng stream trong `finally`, nhưng `close()` cũng ném `IOException`, nên exception từ `close()` có thể **đè mất** exception gốc trong khối `try`. Try-with-resources giải quyết đúng vấn đề này bằng suppressed exception.
 
 ```java
 // Trước Java 7: dài, dễ sai

@@ -105,8 +105,6 @@ public class BufferDemo {
 Sau khi ghi vào buffer mà không `flip()`, `position` đang ở cuối dữ liệu, nên đọc ra sẽ không được gì (hoặc đọc phải rác phía sau). Đây là lỗi phổ biến nhất khi dùng NIO.
 :::
 
-**Direct buffer** (`ByteBuffer.allocateDirect`) nằm **ngoài heap**, hệ điều hành đọc và ghi trực tiếp vào đó mà không phải copy qua heap, nên nhanh hơn cho IO lớn và lâu dài. Đổi lại, tạo ra chậm hơn và không do GC quản lý trực tiếp.
-
 ## Channel: đường ống hai chiều
 
 Channel giống stream, nhưng:
@@ -114,12 +112,7 @@ Channel giống stream, nhưng:
 - Luôn làm việc **qua buffer**: channel ghi vào buffer khi đọc, và lấy dữ liệu từ buffer khi ghi.
 - Một số channel hỗ trợ **non-blocking**.
 
-| Channel | Dùng cho |
-|---|---|
-| `FileChannel` | File (luôn blocking). Hỗ trợ `transferTo` (zero-copy), khóa file, ánh xạ file vào bộ nhớ (`map`) |
-| `SocketChannel` | Kết nối TCP phía client |
-| `ServerSocketChannel` | Lắng nghe kết nối TCP phía server |
-| `DatagramChannel` | UDP |
+Hay gặp nhất: `FileChannel` cho file, `SocketChannel` và `ServerSocketChannel` cho kết nối TCP.
 
 ## Selector: một thread, nhiều kết nối
 
@@ -135,69 +128,6 @@ flowchart LR
 1. Đặt channel ở chế độ non-blocking: `channel.configureBlocking(false)`.
 2. Đăng ký channel với selector, kèm sự kiện quan tâm: `OP_ACCEPT` (có kết nối mới), `OP_READ` (có dữ liệu để đọc), `OP_WRITE`, `OP_CONNECT`.
 3. Vòng lặp: `selector.select()` chặn cho tới khi **ít nhất một** channel sẵn sàng, rồi duyệt `selectedKeys()` để xử lý từng channel đó.
-
-```java title="SelectorDemo.java"
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.ByteBuffer;
-import java.nio.channels.SelectionKey;
-import java.nio.channels.Selector;
-import java.nio.channels.ServerSocketChannel;
-import java.nio.channels.SocketChannel;
-import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
-
-public class SelectorDemo {
-    public static void main(String[] args) throws Exception {
-        Selector selector = Selector.open();
-        ServerSocketChannel server = ServerSocketChannel.open();
-        server.bind(new InetSocketAddress("localhost", 0));      // cổng 0: hệ điều hành chọn cổng trống
-        server.configureBlocking(false);
-        server.register(selector, SelectionKey.OP_ACCEPT);
-        int port = ((InetSocketAddress) server.getLocalAddress()).getPort();
-
-        // 3 client gửi tin nhắn
-        for (int i = 1; i <= 3; i++) {
-            int id = i;
-            Thread.ofVirtual().start(() -> {
-                try (SocketChannel client = SocketChannel.open(new InetSocketAddress("localhost", port))) {
-                    client.write(ByteBuffer.wrap(("xin chào từ client " + id).getBytes(StandardCharsets.UTF_8)));
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-            });
-        }
-
-        int received = 0;
-        while (received < 3) {
-            selector.select();                                   // chờ tới khi có channel sẵn sàng
-            Iterator<SelectionKey> it = selector.selectedKeys().iterator();
-            while (it.hasNext()) {
-                SelectionKey key = it.next();
-                it.remove();                                     // phải tự xóa, không selector sẽ báo lại
-                if (key.isAcceptable()) {
-                    SocketChannel conn = server.accept();
-                    conn.configureBlocking(false);
-                    conn.register(selector, SelectionKey.OP_READ, ByteBuffer.allocate(256)); // gắn buffer riêng cho kết nối
-                } else if (key.isReadable()) {
-                    SocketChannel conn = (SocketChannel) key.channel();
-                    ByteBuffer buf = (ByteBuffer) key.attachment();
-                    int n = conn.read(buf);
-                    if (n == -1) {                               // client đã đóng kết nối: tin nhắn đầy đủ
-                        buf.flip();
-                        System.out.println("[" + Thread.currentThread().getName() + "] nhận: " + StandardCharsets.UTF_8.decode(buf));
-                        conn.close();
-                        received++;
-                    }
-                }
-            }
-        }
-        server.close();
-        selector.close();
-        System.out.println("Một thread duy nhất đã phục vụ cả 3 kết nối");
-    }
-}
-```
 
 ## NIO trong thực tế
 

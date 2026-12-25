@@ -1,7 +1,7 @@
 ---
 title: "Transaction và batch update"
 sidebar_label: Transaction và batch
-description: ACID, autocommit, commit và rollback bằng JDBC, các mức cô lập và hiện tượng dirty read, non-repeatable read, phantom read, savepoint, @Transactional của Spring làm gì bên dưới, batch update và cách cấu hình batch trong MySQL và Hibernate.
+description: ACID, autocommit, commit và rollback bằng JDBC, các mức cô lập và hiện tượng dirty read, non-repeatable read, phantom read, @Transactional của Spring làm gì bên dưới, batch update.
 tags: [jdbc, database, transaction, interview]
 ---
 
@@ -174,10 +174,6 @@ Mức càng cao càng an toàn nhưng càng giảm khả năng chạy đồng th
 
 Isolation level **không** thay thế cho khóa khi cần "đọc rồi sửa" an toàn. Ví dụ trừ kho: hai transaction cùng đọc "còn 1" rồi cùng trừ. Cần `SELECT ... FOR UPDATE` (khóa bi quan), cột `version` (khóa lạc quan, `@Version` trong JPA), hoặc viết thành một câu `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0`.
 
-## Savepoint
-
-`Savepoint sp = conn.setSavepoint()` đánh dấu một điểm trong transaction. `conn.rollback(sp)` chỉ hủy các thay đổi **sau** điểm đó, phần trước vẫn giữ. Spring dùng savepoint cho `Propagation.NESTED`.
-
 ## @Transactional của Spring làm gì?
 
 `@Transactional` (qua proxy, xem bài [Dynamic proxy](../10-reflection/02-dynamic-proxy.md)) làm đúng những gì bạn viết tay ở trên:
@@ -204,7 +200,6 @@ Trong demo, H2 chạy ngay trong bộ nhớ của JVM, không có mạng và kh�
 
 - Chia thành từng lô (ví dụ 500 hoặc 1000 câu), tránh giữ quá nhiều trong bộ nhớ.
 - `executeBatch()` trả về `int[]`: số dòng bị ảnh hưởng của từng câu.
-- **MySQL**: thêm `rewriteBatchedStatements=true` vào chuỗi kết nối để driver gộp thành một câu `INSERT ... VALUES (...), (...), ...`. Không có tùy chọn này, batch của MySQL không nhanh hơn bao nhiêu.
 - **Hibernate**: bật `spring.jpa.properties.hibernate.jdbc.batch_size=500`. Nhưng entity dùng `GenerationType.IDENTITY` (auto increment) **làm Hibernate tắt batch insert**, vì nó phải chạy từng câu `INSERT` để lấy id. Dùng `SEQUENCE` nếu database hỗ trợ.
 
 ## Tự kiểm tra

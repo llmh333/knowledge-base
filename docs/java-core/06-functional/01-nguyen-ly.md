@@ -110,7 +110,7 @@ Java **không phải** ngôn ngữ lập trình hàm thuần túy như Haskell. 
 Một điều cần biết: trong Java, hàm không thực sự là "giá trị" độc lập. Lambda thực chất là một **object** cài đặt một functional interface. Đây là cách Java thêm lập trình hàm mà không phải thay đổi hệ thống kiểu dữ liệu.
 
 :::tip[Góc senior: đệ quy thay cho vòng lặp?]
-Jenkov liệt kê "ưu tiên đệ quy thay cho vòng lặp" là một nguyên lý của lập trình hàm. Trong Java nên **cẩn thận**: Java không tối ưu đệ quy đuôi (tail call), nên đệ quy sâu vài nghìn tầng có thể gây `StackOverflowError`. Trong Java, cách viết "hàm" thực tế là dùng Stream, không phải đệ quy.
+Lập trình hàm thường ưu tiên đệ quy thay cho vòng lặp. Trong Java nên **cẩn thận**: Java không tối ưu đệ quy đuôi (tail call), nên đệ quy sâu vài nghìn tầng có thể gây `StackOverflowError`. Trong Java, cách viết "hàm" thực tế là dùng Stream, không phải đệ quy.
 :::
 
 ## Tự kiểm tra

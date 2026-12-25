@@ -110,14 +110,12 @@ Hàng nghìn request chạy song song, log của chúng xen lẫn nhau. **MDC** 
 
 - Phải **xóa MDC** khi request kết thúc, vì thread của Tomcat được dùng lại cho request khác.
 - MDC **không tự đi theo** sang thread khác (`@Async`, `CompletableFuture`, thread pool). Phải tự sao chép, hoặc dùng `TaskDecorator`.
-- Trong hệ thống nhiều service, **Micrometer Tracing** (trước đây là Spring Cloud Sleuth) tự đưa `traceId`, `spanId` vào MDC và truyền qua HTTP header.
 
 :::caution[Bẫy phỏng vấn]
 - **Ghép chuỗi trong log**: `log.debug("user " + user)` luôn tạo chuỗi kể cả khi `DEBUG` đang tắt. Dùng `{}`. Nhưng `{}` chỉ trì hoãn việc **ghép chuỗi**, các **tham số vẫn được tính**: `log.debug("{}", expensive())` vẫn gọi `expensive()`. Dùng `if (log.isDebugEnabled())` hoặc API `atDebug()` của SLF4J 2.
 - **Log exception sai cách**: `log.error("Lỗi: " + e.getMessage())` làm mất stack trace. Truyền chính `e` làm tham số **cuối cùng**: `log.error("Lỗi khi tạo đơn {}", orderId, e)`.
-- **Log rồi ném lại** (`catch (e) { log.error(..., e); throw e; }`) ở nhiều tầng làm cùng một lỗi bị in nhiều lần. Chỉ log ở nơi thật sự xử lý lỗi, thường là `@ControllerAdvice`.
+- **Log rồi ném lại** làm một lỗi bị in nhiều lần. Chỉ log ở nơi xử lý lỗi (xem bài [Best practices](../03-exception/03-best-practices.md)).
 - **Không bao giờ ghi vào log**: mật khẩu, token, số thẻ, thông tin cá nhân nhạy cảm. Log thường được nhiều người xem và lưu lâu.
-- **Log4Shell** (CVE-2021-44228, cuối 2021): Log4j2 bản cũ thực thi lookup `${jndi:ldap://...}` nằm trong **chính nội dung log**, nên chỉ cần ghi một header do kẻ tấn công gửi lên là bị chạy code từ xa. Bài học: luôn cập nhật thư viện log.
 :::
 
 ## Tự kiểm tra
@@ -128,11 +126,6 @@ Hàng nghìn request chạy song song, log của chúng xen lẫn nhau. **MDC** 
 Không. Logger thừa hưởng mức của tổ tiên gần nhất có cấu hình, ở đây là `com.shop` với mức `WARN`. `INFO` thấp hơn `WARN` nên bị bỏ qua.
 </details>
 
-<details>
-<summary>Tại sao trong một ứng dụng Spring Boot, thư viện dùng java.util.logging hay Log4j API vẫn ra chung định dạng với log của bạn?</summary>
-
-Spring Boot thêm các cầu nối (`jul-to-slf4j`, `log4j-to-slf4j`) để chuyển log từ các API đó về SLF4J, và cuối cùng do Logback ghi ra. Mọi log đi qua một cấu hình duy nhất.
-</details>
 
 ## Tóm tắt 30 giây
 

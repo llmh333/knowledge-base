@@ -1,6 +1,6 @@
 ---
 title: Type erasure
-description: Trình biên dịch xóa thông tin generics thế nào, những giới hạn do type erasure gây ra, heap pollution, bridge method, cách lấy lại thông tin kiểu bằng type token.
+description: Trình biên dịch xóa thông tin generics thế nào, những giới hạn do type erasure gây ra, heap pollution, cách lấy lại thông tin kiểu bằng type token.
 tags: [generics, interview]
 ---
 
@@ -10,10 +10,6 @@ tags: [generics, interview]
 - Tại sao không viết được `new T()` hay `new T[10]`?
 - `List<String>` và `List<Integer>` lúc chạy có khác nhau không?
 - Tại sao Jackson cần `new TypeReference<List<User>>() {}`?
-
-:::note
-Phần này Jenkov không có bài riêng. Đây là kiến thức bổ sung vì nó giải thích **tại sao** generics trong Java có những giới hạn kỳ lạ, và rất hay được hỏi khi phỏng vấn.
-:::
 
 ## Bản chất: generics chỉ tồn tại lúc biên dịch
 
@@ -89,19 +85,7 @@ public class TypeErasureDemo {
 | Overload `f(List<String>)` và `f(List<Integer>)` | Sau khi xóa, hai method có cùng chữ ký `f(List)` | Đặt tên method khác nhau |
 | `catch (T e)`, class generic kế thừa `Throwable` | Cơ chế catch cần biết kiểu lúc chạy | Không có |
 
-### Heap pollution
-
-Khi một biến kiểu `List<String>` thực chất trỏ tới list chứa phần tử không phải `String`, ta gọi đó là **heap pollution**. Như ví dụ trên, lỗi không nổ ra ở chỗ ghi sai, mà ở một chỗ đọc nào đó rất xa, khiến việc debug rất khó. Đó là lý do **không bao giờ dùng raw type** và **không bỏ qua cảnh báo `unchecked`** mà không hiểu rõ.
-
-### Bridge method
-
-```java
-class Name implements Comparable<Name> {
-    public int compareTo(Name other) { ... }
-}
-```
-
-Sau khi xóa kiểu, interface `Comparable` có method `compareTo(Object)`, còn class lại có `compareTo(Name)`. Để đa hình vẫn đúng, `javac` tự sinh thêm một **bridge method** `compareTo(Object o)` gọi tới `compareTo((Name) o)`. Đôi khi bạn sẽ thấy các method này trong stack trace hoặc khi dùng reflection.
+Biến `List<String>` mà thực chất chứa phần tử không phải `String` gọi là **heap pollution**: lỗi không nổ ở chỗ ghi sai mà ở một chỗ đọc rất xa. Vì vậy **không dùng raw type** và **không bỏ qua cảnh báo `unchecked`**.
 
 ## Lấy lại thông tin kiểu: type token
 

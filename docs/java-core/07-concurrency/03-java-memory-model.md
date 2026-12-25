@@ -1,7 +1,7 @@
 ---
 title: "Java Memory Model và happens-before"
 sidebar_label: Java Memory Model
-description: Stack và heap theo từng thread, CPU cache và vấn đề visibility, sắp xếp lại lệnh (instruction reordering), quan hệ happens-before, false sharing.
+description: Stack và heap theo từng thread, CPU cache và vấn đề visibility, sắp xếp lại lệnh (instruction reordering), quan hệ happens-before.
 tags: [concurrency, interview]
 ---
 
@@ -106,12 +106,6 @@ public class HappensBeforeDemo {
 }
 ```
 
-## False sharing: vấn đề hiệu năng
-
-CPU không đọc và ghi cache theo từng byte, mà theo **cache line** (thường 64 byte). Nếu hai biến được hai thread khác nhau ghi liên tục mà **nằm chung một cache line**, mỗi lần một thread ghi sẽ làm cache line ở nhân kia bị vô hiệu hóa, dù hai thread không hề dùng chung biến nào. Kết quả là chạy chậm hẳn đi.
-
-Cách sửa là thêm khoảng đệm (padding) giữa các biến, hoặc dùng annotation `@jdk.internal.vm.annotation.Contended` (cần bật thêm tùy chọn JVM). Trong thực tế bạn hiếm khi phải tự làm việc này, nhưng nên biết vì đây là lý do `LongAdder` nhanh hơn `AtomicLong` khi nhiều thread cùng tăng một bộ đếm.
-
 ## Tự kiểm tra
 
 <details>
@@ -128,7 +122,7 @@ Không. Quy tắc monitor lock chỉ áp dụng cho `unlock` và `lock` **trên 
 
 ## Tóm tắt 30 giây
 
-> Mỗi thread có stack riêng, còn object nằm trên heap dùng chung. Vì mỗi nhân CPU có cache riêng và lệnh có thể bị sắp xếp lại, một thread có thể không thấy, hoặc thấy sai thứ tự, những gì thread khác ghi. Java Memory Model giải quyết bằng quan hệ happens-before: unlock trước lock trên cùng monitor, ghi volatile trước đọc volatile, `start()` trước thân thread, thân thread trước khi `join()` trả về, và có tính bắc cầu. False sharing là vấn đề hiệu năng khi các biến của các thread khác nhau nằm chung một cache line.
+> Mỗi thread có stack riêng, còn object nằm trên heap dùng chung. Vì mỗi nhân CPU có cache riêng và lệnh có thể bị sắp xếp lại, một thread có thể không thấy, hoặc thấy sai thứ tự, những gì thread khác ghi. Java Memory Model giải quyết bằng quan hệ happens-before: unlock trước lock trên cùng monitor, ghi volatile trước đọc volatile, `start()` trước thân thread, thân thread trước khi `join()` trả về, và có tính bắc cầu.
 
 ## Nguồn tham khảo
 

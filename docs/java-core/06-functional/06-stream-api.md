@@ -171,7 +171,6 @@ optional.ifPresent(u -> send(u));
 | | `stream.toList()` (Java 16+) | `collect(Collectors.toList())` |
 |---|---|---|
 | Sửa được | **Không** (immutable) | Thực tế là `ArrayList`, sửa được (nhưng tài liệu không đảm bảo) |
-| Cho phép `null` | Có | Có |
 
 Dùng `toList()` mặc định. Cần list sửa được thì dùng `Collectors.toCollection(ArrayList::new)`.
 
@@ -195,10 +194,6 @@ Trong ứng dụng web backend, gần như **không nên** dùng parallel stream
 - **`toMap` ném `IllegalStateException` khi trùng key**, và ném `NullPointerException` nếu value là `null`.
 - **`sorted()` và `distinct()` phải giữ trạng thái**: `sorted()` cần đọc hết toàn bộ phần tử trước khi trả ra phần tử đầu tiên.
 :::
-
-### Góc nhìn của Jenkov về Stream API
-
-Jenkov, người từng làm với Kafka Streams, chỉ ra rằng Java Stream API thực chất là xử lý theo **lô** (batch) chứ không phải luồng dữ liệu thực sự: nó cần biết phần tử cuối cùng để trả về kết quả. Các thao tác chỉ tạo thành **chuỗi** chứ không phải đồ thị, và việc lặp là **lặp nội bộ**. Điều này giải thích vì sao muốn xử lý luồng sự kiện liên tục (không có điểm kết thúc) thì cần công cụ khác như Kafka Streams hay Reactor.
 
 ## Tự kiểm tra
 

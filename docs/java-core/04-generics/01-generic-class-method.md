@@ -156,7 +156,7 @@ public class GenericsBasicsDemo {
 ```
 
 :::note[Góc senior]
-Jenkov dùng `theClass.newInstance()` trong ví dụ type token. Method này đã bị **deprecated từ Java 9**, vì nó có thể ném cả checked exception của constructor mà trình biên dịch không biết. Hãy dùng `getDeclaredConstructor().newInstance()` như ví dụ trên.
+`clazz.newInstance()` đã bị **deprecated từ Java 9**, vì nó có thể ném cả checked exception của constructor mà trình biên dịch không biết. Hãy dùng `getDeclaredConstructor().newInstance()` như ví dụ trên.
 :::
 
 ## Bẫy thường gặp

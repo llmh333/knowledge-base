@@ -144,8 +144,8 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 | Hợp với | Việc nặng về CPU | Việc **chờ IO** nhiều (web, gọi API, database) |
 | Có cần pool không | Có | **Không**: mỗi việc một virtual thread |
 
-:::tip[Góc senior: cập nhật so với Jenkov]
-- Jenkov ghi virtual thread là "preview". Từ **Java 21** (JEP 444), đây là tính năng chính thức.
+:::tip[Góc senior]
+- Virtual thread chính thức từ **Java 21** (JEP 444).
 - **Pinning**: trong Java 21, virtual thread chờ bên trong khối `synchronized` sẽ bị **ghim** vào carrier và không tháo ra được, làm mất lợi ích. Lời khuyên lúc đó là dùng `ReentrantLock` thay cho `synchronized` ở những chỗ có chờ IO. Từ **Java 24** (JEP 491), `synchronized` không còn gây pinning nữa.
 - Virtual thread **không làm code chạy nhanh hơn**, mà giúp chạy được **nhiều việc chờ cùng lúc hơn**. Với việc nặng về CPU, chúng không giúp gì.
 - Spring Boot 3.2+ bật virtual thread cho xử lý request bằng `spring.threads.virtual.enabled=true`.

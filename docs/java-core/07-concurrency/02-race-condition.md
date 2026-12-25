@@ -92,7 +92,7 @@ Code là **thread-safe** khi nhiều thread gọi đồng thời mà vẫn cho k
 | **Biến cục bộ tham chiếu tới object** | An toàn nếu object **không thoát ra** khỏi method (không được trả về, không gán vào field, không truyền cho thread khác) |
 | **Field của object** (dữ liệu trên heap) | Không an toàn nếu nhiều thread cùng truy cập vào **cùng một object** |
 
-Jenkov tóm gọn thành **quy tắc thread control escape**: nếu một tài nguyên được tạo, dùng và bỏ đi hoàn toàn trong phạm vi kiểm soát của một thread, và không bao giờ thoát ra ngoài thread đó, thì việc dùng nó là thread-safe.
+Quy tắc chung (**thread control escape**): nếu một tài nguyên được tạo, dùng và bỏ đi hoàn toàn trong phạm vi kiểm soát của một thread, và không bao giờ thoát ra ngoài thread đó, thì việc dùng nó là thread-safe.
 
 ```java
 public void handle() {

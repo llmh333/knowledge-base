@@ -1,7 +1,7 @@
 ---
 title: "Lock và ReadWriteLock"
 sidebar_label: Lock và ReadWriteLock
-description: ReentrantLock khác synchronized thế nào, tryLock, lockInterruptibly, fairness, Condition, unlock trong finally, ReadWriteLock, StampedLock.
+description: ReentrantLock khác synchronized thế nào, tryLock, lockInterruptibly, fairness, Condition, unlock trong finally, ReadWriteLock.
 tags: [concurrency, interview]
 ---
 
@@ -152,10 +152,6 @@ Khi dữ liệu được **đọc rất nhiều nhưng ít khi ghi** (cache, c�
 Lưu ý về reentrance:
 - Thread đang giữ **write lock** có thể lấy thêm **read lock** (hạ cấp, downgrade).
 - Thread đang giữ **read lock** **không thể** nâng lên write lock. Nếu thử, nó sẽ tự chặn chính mình mãi mãi, vì write lock phải chờ mọi read lock được nhả, kể cả read lock của chính nó.
-
-## StampedLock (Java 8)
-
-`StampedLock` thêm chế độ **đọc lạc quan** (optimistic read): đọc mà **không khóa**, rồi kiểm tra xem có ai ghi trong lúc đó không. Nếu có thì đọc lại với read lock thật. Nhanh hơn `ReadWriteLock` khi rất ít ghi, nhưng **không reentrant** và khó dùng đúng hơn. Ít khi cần trong ứng dụng thông thường.
 
 :::caution[Bẫy phỏng vấn]
 - Quên `unlock()` trong `finally` là lỗi phổ biến nhất khi dùng `Lock`.

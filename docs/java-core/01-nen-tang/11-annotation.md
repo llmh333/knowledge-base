@@ -95,11 +95,11 @@ public class AnnotationDemo {
 }
 ```
 
-Spring hoạt động theo đúng ý tưởng này nhưng ở quy mô lớn hơn. Khi khởi động, Spring quét các class, thấy `@Component` thì tạo bean. Thấy `@Transactional` thì bọc bean trong một **proxy** để mở và commit transaction quanh lời gọi method. Cơ chế proxy sẽ được giải thích ở phần Reflection.
+Spring hoạt động theo đúng ý tưởng này nhưng ở quy mô lớn hơn. Khi khởi động, Spring quét các class, thấy `@Component` thì tạo bean. Thấy `@Transactional` thì bọc bean trong một **proxy** để mở và commit transaction quanh lời gọi method. Cơ chế proxy được giải thích ở bài [Dynamic proxy](../10-reflection/02-dynamic-proxy.md).
 
 :::caution[Bẫy phỏng vấn]
 - **Tự viết annotation mà quên `@Retention(RUNTIME)`**: giá trị mặc định là `CLASS`, nên `getAnnotation(...)` luôn trả về `null` và "annotation không có tác dụng".
-- **"Annotation làm cho method có transaction"**: sai bản chất. Annotation chỉ là đánh dấu. Proxy do Spring tạo ra mới là thứ mở transaction. Đây là lý do một method gọi một method `@Transactional` khác **trong cùng class** thì không có transaction: lời gọi nội bộ đi thẳng qua `this`, không đi qua proxy.
+- **"Annotation làm cho method có transaction"**: sai bản chất. Annotation chỉ là đánh dấu. Proxy do Spring tạo ra mới là thứ mở transaction (và vì thế có bẫy self-invocation, xem bài [Dynamic proxy](../10-reflection/02-dynamic-proxy.md)).
 :::
 
 ## Tự kiểm tra

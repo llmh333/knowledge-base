@@ -89,7 +89,7 @@ public class SerializationDemo {
 
 ## Vì sao ngày nay ít dùng?
 
-Chính Jenkov cũng nhận xét rằng ngày nay object thường được serialize sang **JSON** hoặc các định dạng khác thay vì dùng serialization của Java. Lý do:
+Ngày nay object thường được serialize sang **JSON** hoặc các định dạng khác thay vì dùng serialization của Java. Lý do:
 
 :::caution[Lỗ hổng bảo mật: deserialization]
 Deserialize dữ liệu **không tin cậy** là một trong những lỗ hổng nghiêm trọng nhất của Java. Kẻ tấn công gửi một dãy byte được tạo đặc biệt, và trong lúc dựng lại object, chuỗi các method `readObject` của những class có sẵn trên classpath (gọi là "gadget chain") có thể bị lợi dụng để **chạy code tùy ý** trên server. Rất nhiều lỗ hổng lớn (Apache Commons Collections, WebLogic, Jenkins) đến từ đây.

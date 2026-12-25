@@ -1,7 +1,7 @@
 ---
 title: "Reflection: Class, Field, Method, Constructor"
 sidebar_label: Reflection cơ bản
-description: Reflection là gì, lấy đối tượng Class, đọc và sửa field, gọi method, tạo object qua constructor, truy cập private, đọc annotation lúc chạy, cách Spring, Hibernate, Jackson dùng reflection, nhược điểm và giới hạn của module.
+description: Reflection là gì, lấy đối tượng Class, đọc và sửa field, gọi method, tạo object qua constructor, truy cập private, cách Spring, Hibernate, Jackson dùng reflection, nhược điểm và giới hạn của module.
 tags: [reflection, interview]
 ---
 
@@ -48,70 +48,34 @@ Từ `Class` lấy được: tên (`getName`, `getSimpleName`), modifier (`Modif
 
 Muốn lấy cả field private của lớp cha, phải đi ngược lên bằng `getSuperclass()` và gọi `getDeclaredFields()` ở từng cấp.
 
-## Ví dụ: mini validator và mini "Jackson"
+## Ví dụ: mini "Jackson"
+
+Đọc annotation bằng reflection đã có ở bài [Annotation](../01-nen-tang/11-annotation.md). Ở đây là phần còn lại: tạo object, đọc và sửa field, gọi method mà không biết class lúc viết code.
 
 ```java title="ReflectionDemo.java"
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.StringJoiner;
 
 public class ReflectionDemo {
-    // Annotation phải có RetentionPolicy.RUNTIME thì reflection mới đọc được lúc chạy
-    @Retention(RetentionPolicy.RUNTIME)
-    @Target(ElementType.FIELD)
-    @interface NotBlank { String message() default "không được để trống"; }
-
-    @Retention(RetentionPolicy.RUNTIME)
-    @Target(ElementType.FIELD)
-    @interface Min { int value(); }
-
     static class User {
-        @NotBlank private String username;
-        @NotBlank(message = "email bắt buộc") private String email;
-        @Min(18) private int age;
+        private String username;
+        private int age;
         private static int counter = 0;
 
-        public User() { }
-        public User(String username, String email, int age) {
-            this.username = username; this.email = email; this.age = age;
-        }
+        public User(String username, int age) { this.username = username; this.age = age; }
         private String secret() { return "chỉ gọi được qua reflection"; }
         public String greet(String prefix) { return prefix + " " + username; }
     }
 
-    // Validator tổng quát: không biết trước class nào, chỉ dựa vào annotation
-    static List<String> validate(Object obj) throws IllegalAccessException {
-        List<String> errors = new ArrayList<>();
-        for (Field f : obj.getClass().getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers())) continue;
-            f.setAccessible(true);                                  // cho phép đọc field private
-            Object value = f.get(obj);
-            NotBlank nb = f.getAnnotation(NotBlank.class);
-            if (nb != null && (value == null || value.toString().isBlank())) {
-                errors.add(f.getName() + ": " + nb.message());
-            }
-            Min min = f.getAnnotation(Min.class);
-            if (min != null && ((Integer) value) < min.value()) {
-                errors.add(f.getName() + ": phải từ " + min.value() + " trở lên");
-            }
-        }
-        return errors;
-    }
-
-    // "Jackson" tối giản: chuyển object bất kỳ thành JSON
+    // "Jackson" tối giản: chuyển object BẤT KỲ thành JSON, không biết trước class
     static String toJson(Object obj) throws IllegalAccessException {
         StringJoiner json = new StringJoiner(", ", "{", "}");
         for (Field f : obj.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers())) continue;
-            f.setAccessible(true);
+            f.setAccessible(true);                                  // cho phép đọc field private
             Object v = f.get(obj);
             json.add("\"" + f.getName() + "\": " + (v instanceof String ? "\"" + v + "\"" : v));
         }
@@ -123,10 +87,8 @@ public class ReflectionDemo {
         System.out.println("class: " + clazz.getSimpleName());
 
         // Tạo object qua constructor có tham số
-        Constructor<?> ctor = clazz.getConstructor(String.class, String.class, int.class);
-        Object user = ctor.newInstance("an", "", 16);
-
-        System.out.println("lỗi: " + validate(user));
+        Constructor<?> ctor = clazz.getConstructor(String.class, int.class);
+        Object user = ctor.newInstance("an", 16);
         System.out.println("json: " + toJson(user));
 
         // Gọi method public theo tên
@@ -143,13 +105,6 @@ public class ReflectionDemo {
         age.setAccessible(true);
         age.setInt(user, 20);
         System.out.println("sau khi sửa: " + toJson(user));
-
-        // Record: lấy các thành phần
-        record Point(int x, int y) { }
-        for (var rc : Point.class.getRecordComponents()) {
-            System.out.print(rc.getName() + ":" + rc.getType() + " ");
-        }
-        System.out.println();
 
         // Giới hạn của module: không mở được field private bên trong JDK
         try {
@@ -172,15 +127,12 @@ public class ReflectionDemo {
 | **Code khó đọc, khó debug** | Nhiều checked exception (`NoSuchMethodException`, `IllegalAccessException`, `InvocationTargetException`...) |
 
 :::caution[Bẫy phỏng vấn]
-- **Annotation chỉ đọc được bằng reflection khi có `@Retention(RetentionPolicy.RUNTIME)`.** Mặc định là `CLASS`: có trong file `.class` nhưng không đọc được lúc chạy. Quên khai báo thì `getAnnotation()` trả về `null` dù annotation vẫn nằm trên field.
 - **Exception từ method được gọi bị bọc** trong `InvocationTargetException`. Lấy exception thật bằng `e.getCause()`.
 - **Từ Java 16, JDK đóng gói chặt các package bên trong** (strong encapsulation): `setAccessible(true)` lên field private của class JDK (như `String.value`) ném `InaccessibleObjectException`, trừ khi chạy với `--add-opens`. Các thư viện cũ dựa vào việc này phải cập nhật.
 :::
 
 :::tip[Góc senior]
-- Ứng dụng nghiệp vụ hiếm khi cần tự viết reflection. Hiểu nó chủ yếu để **hiểu framework làm gì phía sau**, và để debug các lỗi như "No default constructor" của Hibernate hay "No serializer found" của Jackson.
-- Vì reflection chậm và khó tối ưu, một số framework mới (Micronaut, Quarkus, Spring AOT cho GraalVM native image) chuyển phần lớn công việc sang **lúc biên dịch**.
-- `MethodHandle` (Java 7) là một cách gọi method động khác, nhanh hơn reflection sau khi JIT tối ưu.
+Ứng dụng nghiệp vụ hiếm khi cần tự viết reflection. Hiểu nó chủ yếu để **hiểu framework làm gì phía sau**, và để debug các lỗi như "No default constructor" của Hibernate hay "No serializer found" của Jackson.
 :::
 
 ## Tự kiểm tra
@@ -199,7 +151,7 @@ Không. `getMethods()` chỉ trả về method **public** (kể cả kế thừa
 
 ## Tóm tắt 30 giây
 
-> Reflection cho phép chương trình lúc chạy mới tìm hiểu class: field, method, constructor, annotation, rồi đọc, sửa, gọi chúng mà không cần biết tên class lúc viết code. Bắt đầu từ object `Class` (lấy bằng `.class`, `getClass()`, `Class.forName`). `getDeclaredXxx` lấy mọi thành phần của chính class, `getXxx` lấy thành phần public kể cả kế thừa, và `setAccessible(true)` để truy cập private. Spring, Hibernate, Jackson, JUnit đều dựa vào reflection. Nhược điểm: chậm, mất kiểm tra lúc biên dịch, phá vỡ đóng gói. Annotation phải có `RetentionPolicy.RUNTIME` mới đọc được.
+> Reflection cho phép chương trình lúc chạy mới tìm hiểu class: field, method, constructor, annotation, rồi đọc, sửa, gọi chúng mà không cần biết tên class lúc viết code. Bắt đầu từ object `Class` (lấy bằng `.class`, `getClass()`, `Class.forName`). `getDeclaredXxx` lấy mọi thành phần của chính class, `getXxx` lấy thành phần public kể cả kế thừa, và `setAccessible(true)` để truy cập private. Spring, Hibernate, Jackson, JUnit đều dựa vào reflection. Nhược điểm: chậm, mất kiểm tra lúc biên dịch, phá vỡ đóng gói. 
 
 ## Nguồn tham khảo
 

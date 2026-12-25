@@ -1,7 +1,7 @@
 ---
 title: "Thread pool và ExecutorService"
 sidebar_label: ExecutorService
-description: Vì sao cần thread pool, ExecutorService, Runnable và Callable, Future, ThreadPoolExecutor bên trong (core, max, queue, rejection policy), các loại pool trong Executors và bẫy của chúng, shutdown đúng cách, ScheduledExecutorService.
+description: Vì sao cần thread pool, ExecutorService, Runnable và Callable, Future, ThreadPoolExecutor bên trong (core, max, queue, rejection policy), các loại pool trong Executors và bẫy của chúng, shutdown đúng cách, task định kỳ.
 tags: [concurrency, interview]
 ---
 
@@ -53,7 +53,7 @@ Task được `submit` mà ném exception thì exception nằm im trong `Future`
 | `isDone()` | Đã xong chưa (xong bình thường, lỗi, hoặc bị hủy) |
 | `cancel(mayInterrupt)` | Hủy task, nếu đang chạy thì interrupt thread (khi truyền `true`) |
 
-Ngoài ra `invokeAll(tasks)` chạy tất cả và chờ tất cả xong, còn `invokeAny(tasks)` trả về kết quả của task **xong đầu tiên** và hủy các task còn lại.
+Ngoài ra `invokeAll(tasks)` chạy tất cả task và chờ tất cả xong.
 
 ## ThreadPoolExecutor bên trong
 
@@ -187,11 +187,9 @@ public class ExecutorDemo {
 
 Quên `shutdown` thì các thread không phải daemon trong pool giữ JVM **không thoát được**.
 
-### scheduleAtFixedRate và scheduleWithFixedDelay
+### Task định kỳ
 
-- `scheduleAtFixedRate(task, delay, period)`: chạy theo **nhịp cố định** tính từ lúc **bắt đầu** lần trước (0, 100, 200 ms...). Nếu một lần chạy lâu hơn `period`, lần sau bắt đầu ngay khi lần trước xong, không chạy chồng lên nhau.
-- `scheduleWithFixedDelay(task, delay, delay)`: chờ `delay` tính từ lúc lần trước **kết thúc**.
-- Nếu task ném exception, **các lần chạy sau bị hủy hết** mà không báo gì. Luôn `try/catch` bên trong task định kỳ.
+`scheduleAtFixedRate` chạy theo nhịp tính từ lúc **bắt đầu** lần trước, `scheduleWithFixedDelay` chờ một khoảng tính từ lúc lần trước **kết thúc**. Bẫy: task ném exception thì **các lần chạy sau bị hủy hết** mà không báo gì, nên luôn `try/catch` bên trong task định kỳ.
 
 ## Chọn kích thước pool
 

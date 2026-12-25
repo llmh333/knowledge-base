@@ -15,7 +15,7 @@ tags: [concurrency, interview]
 
 Một hoặc nhiều **producer** tạo ra việc cần làm và đưa vào hàng đợi. Một hoặc nhiều **consumer** lấy việc ra xử lý. Hai bên không cần biết nhau, chỉ biết hàng đợi.
 
-Lợi ích Jenkov nêu:
+Lợi ích:
 - **Giảm độ trễ cho thread phía trước**: thread nhận request chỉ cần đưa việc vào hàng đợi rồi trả lời ngay, việc nặng (gửi email, tạo báo cáo) được xử lý sau.
 - **Cân bằng tải**: nhiều consumer cùng lấy việc từ một hàng đợi, ai rảnh thì lấy.
 - **Backpressure** (chống quá tải): hàng đợi có giới hạn, khi đầy thì producer bị chặn lại hoặc bị từ chối, thay vì để việc dồn lên vô hạn rồi hết bộ nhớ.

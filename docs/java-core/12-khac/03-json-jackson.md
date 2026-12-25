@@ -42,7 +42,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 public class JacksonDemo {
     @JsonInclude(JsonInclude.Include.NON_NULL)            // bỏ các thuộc tính null khỏi JSON
@@ -95,10 +94,6 @@ public class JacksonDemo {
         ObjectNode error = mapper.createObjectNode().put("code", "USER_NOT_FOUND").put("status", 404);
         error.putArray("details").add("id=99");
         System.out.println(error);
-
-        // Map ↔ object
-        Map<?, ?> asMap = mapper.convertValue(an, Map.class);
-        System.out.println("convertValue sang Map: " + asMap);
     }
 }
 ```
@@ -125,8 +120,7 @@ public class JacksonDemo {
 :::
 
 :::tip[Góc senior]
-- Jackson 3 đã phát hành (2025) với package mới `tools.jackson`, và Spring Boot 4 chuyển sang dùng Jackson 3. Các khái niệm trong bài vẫn giữ nguyên. Một số khác biệt: `ObjectMapper` (hay `JsonMapper`) được cấu hình qua builder và không đổi được sau khi tạo, exception là unchecked, và hỗ trợ `java.time` có sẵn.
-- `get("x")` trả về `null` khi không có trường, còn `path("x")` trả về một node "missing" an toàn, không bao giờ `null`. Dùng `path` hoặc `at("/a/b")` khi đọc JSON lồng nhiều cấp.
+`get("x")` trả về `null` khi không có trường, còn `path("x")` trả về một node "missing" an toàn, không bao giờ `null`. Dùng `path` hoặc `at("/a/b")` khi đọc JSON lồng nhiều cấp.
 :::
 
 ## Tự kiểm tra

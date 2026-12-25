@@ -98,7 +98,7 @@ Java là ngôn ngữ phổ biến duy nhất có checked exception. Các ngôn n
 - Không dùng được tự nhiên với lambda và Stream (như ví dụ trên).
 - Làm lộ chi tiết cài đặt: service khai báo `throws SQLException` nghĩa là ai cũng biết bên dưới dùng JDBC.
 
-Jenkov kể rằng ông từng ủng hộ checked exception, nhưng sau khi thử dùng unchecked exception trong một dự án lớn, code dễ đọc hơn hẳn và lỗi được xử lý tập trung ở vài nơi. Joshua Bloch trong *Effective Java* cũng khuyên **tránh dùng checked exception khi không cần thiết**.
+Dùng unchecked exception thì code gọn hơn và lỗi được xử lý tập trung ở vài nơi. Joshua Bloch trong *Effective Java* cũng khuyên **tránh dùng checked exception khi không cần thiết**.
 
 :::tip[Xu hướng thực tế]
 Hệ sinh thái Spring gần như hoàn toàn dùng **unchecked exception**. Ví dụ Spring tự đổi `SQLException` (checked) thành các lớp con của `DataAccessException` (unchecked) như `DuplicateKeyException`. Khi tự định nghĩa exception cho ứng dụng, **mặc định kế thừa `RuntimeException`**.
@@ -130,23 +130,11 @@ Lợi ích:
 - Một **global exception handler** (`@RestControllerAdvice` trong Spring) đổi từng loại thành HTTP status và response lỗi thống nhất.
 - Không tạo một class exception riêng cho từng tình huống nhỏ: dùng `errorCode` để phân biệt.
 
-## Bẫy quan trọng nhất: `@Transactional` rollback
+## Liên hệ: `@Transactional` và checked exception
 
-:::caution[Bẫy phỏng vấn]
-Mặc định Spring `@Transactional` **chỉ rollback với unchecked exception** (`RuntimeException` và `Error`). Nếu method ném một **checked exception**, transaction vẫn được **commit**!
+Mặc định Spring `@Transactional` **chỉ rollback với unchecked exception**. Method ném checked exception thì transaction vẫn **commit**. Đây là thêm một lý do để exception nghiệp vụ kế thừa `RuntimeException`. Chi tiết ở bài [Transaction](../11-jdbc/03-transaction-batch.md).
 
-```java
-@Transactional
-public void transfer(...) throws InsufficientBalanceException { // checked
-    debit(from, amount);
-    if (...) throw new InsufficientBalanceException();  // debit vẫn được COMMIT!
-}
-```
-
-Cách sửa: cho exception kế thừa `RuntimeException`, hoặc khai báo `@Transactional(rollbackFor = Exception.class)`. Lý do Spring chọn mặc định này: theo quan niệm ban đầu của Java, checked exception là tình huống nghiệp vụ "có thể dự đoán", không nhất thiết là lỗi.
-:::
-
-### Quy tắc `throws` khi override
+## Quy tắc `throws` khi override
 
 Method override **không được khai báo thêm** checked exception mới hoặc rộng hơn so với method của lớp cha. Được phép khai báo ít hơn, hẹp hơn, hoặc thêm unchecked exception tùy ý. Lý do: code đang gọi qua kiểu lớp cha chỉ chuẩn bị xử lý những exception mà lớp cha khai báo.
 

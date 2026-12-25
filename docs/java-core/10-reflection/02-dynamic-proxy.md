@@ -142,7 +142,7 @@ JDK dynamic proxy chỉ tạo được proxy cho **interface**. Muốn proxy m�
 | Proxy được | Method của interface | Method `public`/`protected` không `final`, không `static` |
 | Spring dùng khi | Bean có interface và cấu hình dùng JDK proxy | **Mặc định trong Spring Boot 2+** (`proxyTargetClass = true`) |
 
-Đây là lý do một số framework yêu cầu class không `final`. Kotlin mặc định mọi class là `final`, nên có plugin `kotlin-spring` để tự mở các class có annotation của Spring.
+Đây là lý do một số framework yêu cầu class không `final`.
 
 ## Spring dùng proxy ở đâu?
 

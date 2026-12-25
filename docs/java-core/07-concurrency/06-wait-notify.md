@@ -1,7 +1,7 @@
 ---
 title: "Thread signaling: wait() và notify()"
 sidebar_label: wait và notify
-description: Báo hiệu giữa các thread bằng wait, notify, notifyAll, vì sao phải gọi trong synchronized, missed signal, spurious wakeup và vòng lặp while, slipped condition, nested monitor lockout.
+description: Báo hiệu giữa các thread bằng wait, notify, notifyAll, vì sao phải gọi trong synchronized, missed signal, spurious wakeup và vòng lặp while.
 tags: [concurrency, interview]
 ---
 
@@ -125,13 +125,6 @@ Dùng `notifyAll` thay vì `notify` ở đây vì producer và consumer **cùng 
 | Cần `synchronized` | Không | Có |
 | Thức dậy khi | Hết thời gian | Được `notify`/`notifyAll`, hết thời gian (nếu có), bị interrupt, hoặc spurious wakeup |
 | Dùng để | Tạm dừng | Chờ điều kiện do thread khác tạo ra |
-
-## Hai lỗi nâng cao Jenkov đề cập
-
-- **Slipped condition**: giữa lúc một thread **kiểm tra** điều kiện và lúc nó **hành động** dựa trên điều kiện đó, một thread khác đã kịp thay đổi điều kiện. Nguyên nhân thường là kiểm tra và hành động nằm trong **hai khối `synchronized` khác nhau**. Cách sửa: đặt cả hai vào một khối duy nhất. Đây chính là check-then-act ở bài Race condition.
-- **Nested monitor lockout**: thread gọi `wait()` trên object B trong khi **vẫn giữ lock của object A** bên ngoài. `wait()` chỉ nhả lock B, không nhả A, nên thread khác cần A để vào `notify` sẽ không bao giờ vào được. Cả hai cùng chờ mãi. Khác deadlock ở chỗ hai thread không lấy lock theo thứ tự ngược nhau, nhưng kết quả giống nhau.
-
-Ngoài ra, Jenkov khuyên **không `wait()` trên String literal hay object toàn cục**, vì code không liên quan có thể gọi `notify()` trên cùng object đó.
 
 ## Tự kiểm tra
 

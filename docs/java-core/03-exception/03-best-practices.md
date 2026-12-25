@@ -35,7 +35,7 @@ Khi lỗi xảy ra trên production, log chỉ có dòng "Lỗi database" mà kh
 
 ## 2. Bổ sung ngữ cảnh cho exception
 
-Exception ở tầng thấp thường không biết **đang làm việc gì cho ai**. Mỗi tầng phía trên có thể thêm thông tin nó biết: id đơn hàng, id người dùng, bước nghiệp vụ đang chạy. Jenkov gọi kỹ thuật này là **exception enrichment**. Cùng với **mã lỗi duy nhất** (error code), người đọc log hoặc người hỗ trợ khách hàng tìm ra nguyên nhân nhanh hơn rất nhiều.
+Exception ở tầng thấp thường không biết **đang làm việc gì cho ai**. Mỗi tầng phía trên có thể thêm thông tin nó biết: id đơn hàng, id người dùng, bước nghiệp vụ đang chạy. Kết hợp với **mã lỗi duy nhất** (error code), người đọc log hoặc người hỗ trợ khách hàng tìm ra nguyên nhân nhanh hơn rất nhiều.
 
 Message tốt trả lời được: **đang làm gì, với dữ liệu nào, vì sao thất bại**.
 
@@ -56,7 +56,7 @@ Kiểm tra **toàn bộ** dữ liệu đầu vào **trước khi** thay đổi b
 ✅ validate user → validate address → INSERT user → INSERT address
 ```
 
-Đây là ví dụ của Jenkov và nó vẫn đúng cho tới hôm nay. Trong Spring, phần lớn việc này được làm bằng Bean Validation (`@Valid`, `@NotBlank`...) ở tầng controller, kết hợp với `@Transactional` để rollback nếu có lỗi giữa chừng.
+Trong Spring, phần lớn việc này được làm bằng Bean Validation (`@Valid`, `@NotBlank`...) ở tầng controller, kết hợp với `@Transactional` để rollback nếu có lỗi giữa chừng.
 
 ## 4. Ném exception hay trả về kết quả lỗi?
 
@@ -73,7 +73,7 @@ User getById(long id);                      // gọi với id phải tồn tại
 
 ## 5. Log ở đâu: log một lần, ở tầng trên cùng
 
-Jenkov phân tích ba lựa chọn: log ngay nơi xảy ra lỗi, log ở tầng giữa, hoặc log ở tầng trên cùng. Khuyến nghị của ông, cũng là cách làm phổ biến hiện nay: **log ở tầng trên cùng**, nơi có đủ ngữ cảnh, kết hợp với việc bổ sung ngữ cảnh cho exception ở các tầng dưới.
+**Log ở tầng trên cùng**, nơi có đủ ngữ cảnh, còn các tầng dưới chỉ bổ sung ngữ cảnh cho exception rồi ném lên.
 
 :::caution[Anti-pattern: log rồi ném lại]
 ```java
@@ -87,7 +87,7 @@ Exception này sẽ được log thêm một lần ở tầng trên, có khi th�
 
 ## 6. Xử lý tập trung: global exception handler
 
-Thay vì `try-catch` ở mọi controller, Spring cho phép xử lý tập trung bằng `@RestControllerAdvice`. Đây là phiên bản hiện đại của ý tưởng **pluggable exception handler** mà Jenkov mô tả: tách cách xử lý lỗi ra khỏi code nghiệp vụ.
+Thay vì `try-catch` ở mọi controller, Spring cho phép xử lý tập trung bằng `@RestControllerAdvice`. Cách xử lý lỗi được tách hẳn khỏi code nghiệp vụ.
 
 ```java
 @RestControllerAdvice

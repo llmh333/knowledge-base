@@ -117,7 +117,7 @@ public class ConcatDemo {
 ```
 
 :::note[Góc senior: trình biên dịch làm gì với dấu +]
-Tài liệu cũ (kể cả Jenkov) giải thích rằng `a + b` được biên dịch thành `new StringBuilder(a).append(b).toString()`. Điều này đúng tới Java 8. Từ **Java 9**, trình biên dịch dùng `invokedynamic` gọi tới `StringConcatFactory`, để JVM tự chọn cách nối tối ưu lúc chạy. Một câu lệnh nối chuỗi đơn lẻ vì thế rất hiệu quả. Nhưng **nối trong vòng lặp thì vẫn chậm**, vì mỗi vòng vẫn tạo ra một String mới. Kết luận không đổi: trong vòng lặp hãy dùng `StringBuilder`.
+Tới Java 8, `a + b` được biên dịch thành `new StringBuilder(a).append(b).toString()`. Từ **Java 9**, trình biên dịch dùng `invokedynamic` gọi tới `StringConcatFactory`, để JVM tự chọn cách nối tối ưu lúc chạy. Một câu lệnh nối chuỗi đơn lẻ vì thế rất hiệu quả. Nhưng **nối trong vòng lặp thì vẫn chậm**, vì mỗi vòng vẫn tạo ra một String mới. Kết luận không đổi: trong vòng lặp hãy dùng `StringBuilder`.
 :::
 
 ## Các method hay dùng
