@@ -20,15 +20,16 @@ const config = {
   },
 
   // Set the production url of your site here
-  url: 'https://your-docusaurus-site.example.com',
+  url: 'https://llmh333.github.io',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/',
+  baseUrl: '/knowledge-base/',
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
-  organizationName: 'facebook', // Usually your GitHub org/user name.
-  projectName: 'docusaurus', // Usually your repo name.
+  organizationName: 'llmh333',
+  projectName: 'knowledge-base',
+  trailingSlash: false, // GitHub Pages: tránh redirect thêm dấu / ở cuối URL
 
   onBrokenLinks: 'throw',
 
@@ -110,7 +111,7 @@ const config = {
           },
           {to: '/blog', label: 'Chia sẻ', position: 'left'},
           {
-            href: 'https://github.com/facebook/docusaurus',
+            href: 'https://github.com/llmh333/knowledge-base',
             label: 'GitHub',
             position: 'right',
           },
@@ -158,7 +159,7 @@ const config = {
               },
               {
                 label: 'GitHub',
-                href: 'https://github.com/facebook/docusaurus',
+                href: 'https://github.com/llmh333/knowledge-base',
               },
             ],
           },
