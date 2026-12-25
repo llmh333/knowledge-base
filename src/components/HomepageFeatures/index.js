@@ -12,9 +12,9 @@ export const PHASES = [
   {title: 'Collections', desc: 'List, Set, Map, HashMap bên trong', stars: 3, count: 7, ready: true, to: '/docs/java-core/collections/tong-quan'},
   {title: 'Lập trình hàm & Stream', desc: 'Lambda, functional interface, Stream API', stars: 3, count: 6, ready: true, to: '/docs/java-core/functional/nguyen-ly'},
   {title: 'Concurrency', desc: 'Thread, Memory Model, ExecutorService', stars: 3, count: 15, ready: true, to: '/docs/java-core/concurrency/thread-co-ban'},
-  {title: 'IO & NIO', desc: 'Byte và char stream, buffer, NIO', stars: 1, count: 5, ready: false, to: '/docs/java-core/io-nio/io-tong-quan'},
-  {title: 'Date & Time', desc: 'java.time, múi giờ', stars: 2, count: 3, ready: false, to: '/docs/java-core/date-time/legacy-vs-java-time'},
-  {title: 'Reflection', desc: 'Reflection, dynamic proxy', stars: 2, count: 3, ready: false, to: '/docs/java-core/reflection/reflection-co-ban'},
+  {title: 'IO & NIO', desc: 'Byte và char stream, buffer, NIO', stars: 1, count: 5, ready: true, to: '/docs/java-core/io-nio/io-tong-quan'},
+  {title: 'Date & Time', desc: 'java.time, múi giờ', stars: 2, count: 3, ready: true, to: '/docs/java-core/date-time/legacy-vs-java-time'},
+  {title: 'Reflection', desc: 'Reflection, dynamic proxy', stars: 2, count: 3, ready: true, to: '/docs/java-core/reflection/reflection-co-ban'},
   {title: 'JDBC', desc: 'PreparedStatement, transaction', stars: 2, count: 3, ready: false, to: '/docs/java-core/jdbc/jdbc-co-ban'},
   {title: 'Regex, Logging, JSON', desc: 'Công cụ dùng hằng ngày', stars: 1, count: 3, ready: false, to: '/docs/java-core/khac/regex'},
 ];
