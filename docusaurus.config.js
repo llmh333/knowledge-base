@@ -124,7 +124,7 @@ const config = {
             title: 'Nội dung',
             items: [
               {
-                label: 'Kiến thức',
+                label: 'Giới thiệu',
                 to: '/docs/intro',
               },
               {
@@ -134,37 +134,22 @@ const config = {
             ],
           },
           {
-            title: 'Community',
+            title: 'Lộ trình',
             items: [
-              {
-                label: 'Stack Overflow',
-                href: 'https://stackoverflow.com/questions/tagged/docusaurus',
-              },
-              {
-                label: 'Discord',
-                href: 'https://discordapp.com/invite/docusaurus',
-              },
-              {
-                label: 'X',
-                href: 'https://x.com/docusaurus',
-              },
+              {label: 'Java Core', to: '/docs/java-core/lo-trinh'},
+              {label: 'Collections', to: '/docs/java-core/collections/tong-quan'},
+              {label: 'Concurrency', to: '/docs/java-core/concurrency/thread-co-ban'},
             ],
           },
           {
-            title: 'More',
+            title: 'Liên kết',
             items: [
-              {
-                label: 'Blog',
-                to: '/blog',
-              },
-              {
-                label: 'GitHub',
-                href: 'https://github.com/llmh333/knowledge-base',
-              },
+              {label: 'Mã nguồn trên GitHub', href: 'https://github.com/llmh333/knowledge-base'},
+              {label: 'RSS', href: 'https://llmh333.github.io/knowledge-base/blog/rss.xml'},
             ],
           },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} Knowledge Base, Inc. Built with Docusaurus.`,
+        copyright: `© ${new Date().getFullYear()} Knowledge Base · Xây dựng bằng Docusaurus`,
       },
       prism: {
         theme: prismThemes.github,

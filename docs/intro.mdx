@@ -1,47 +1,41 @@
 ---
 sidebar_position: 1
+title: Giới thiệu
+description: Knowledge Base là gì, nội dung gồm những gì, và cách đọc để ôn tập hiệu quả.
 ---
 
-# Tutorial Intro
+# Giới thiệu
 
-Let's discover **Docusaurus in less than 5 minutes**.
+**Knowledge Base** là nơi mình tổng hợp lại kiến thức nền tảng Backend Java: vừa để tự ôn tập, vừa để chia sẻ cho những ai đang chuẩn bị phỏng vấn ở mức 1–2 năm kinh nghiệm.
 
-## Getting Started
+## Có những gì?
 
-Get started by **creating a new site**.
+| Mục | Nội dung |
+|---|---|
+| [Java Core](./java-core/00-lo-trinh.md) | 12 giai đoạn, từ JVM, OOP, Collections tới Concurrency, theo thứ tự nên học |
+| [Chia sẻ](/blog) | Bài viết về kinh nghiệm, ghi chú khi làm dự án thật |
 
-Or **try Docusaurus immediately** with **[docusaurus.new](https://docusaurus.new)**.
+Các mảng Spring, Database và System Design sẽ được bổ sung dần.
 
-### What you'll need
+## Mỗi bài được viết thế nào?
 
-- [Node.js](https://nodejs.org/en/download/) version 20.0 or above:
-  - When installing Node.js, you are recommended to check all checkboxes related to dependencies.
+Các bài theo cùng một khung, để đọc bài nào cũng biết tìm thông tin ở đâu:
 
-## Generate a new site
+1. **Câu hỏi phỏng vấn thường gặp**: đọc trước để biết bài này giúp bạn trả lời được gì.
+2. **Bản chất**: giải thích cơ chế bên trong, không chỉ cách dùng API.
+3. **Code mẫu**: những đoạn có tên file như `HashMapDemo.java` đều chạy được bằng lệnh `java HashMapDemo.java` (Java 21).
+4. **Bẫy phỏng vấn**: những chỗ dễ trả lời sai.
+5. **Tự kiểm tra**: bấm vào câu hỏi để xem đáp án.
+6. **Tóm tắt 30 giây**: đoạn bạn có thể nói lại gần như nguyên văn khi được hỏi.
 
-Generate a new Docusaurus site using the **classic template**.
+## Cách học hiệu quả
 
-The classic template will automatically be added to your project after you run the command:
+- Đi theo [lộ trình](./java-core/00-lo-trinh.md), các giai đoạn ⭐⭐⭐ là ưu tiên số một.
+- **Chạy lại code mẫu**, sửa thử vài chỗ và đoán kết quả trước khi chạy.
+- Đọc phần *Câu hỏi phỏng vấn* rồi **tự trả lời thành tiếng** trước khi đọc tiếp.
+- Ôn lại bằng phần *Tóm tắt 30 giây* của các bài đã học.
+- Dùng ô tìm kiếm (<kbd>Ctrl</kbd> + <kbd>K</kbd>) để tra nhanh một khái niệm.
 
-```bash
-npm init docusaurus@latest my-website classic
-```
-
-You can type this command into Command Prompt, Powershell, Terminal, or any other integrated terminal of your code editor.
-
-The command also installs all necessary dependencies you need to run Docusaurus.
-
-## Start your site
-
-Run the development server:
-
-```bash
-cd my-website
-npm run start
-```
-
-The `cd` command changes the directory you're working with. In order to work with your newly created Docusaurus site, you'll need to navigate the terminal there.
-
-The `npm run start` command builds your website locally and serves it through a development server, ready for you to view at http://localhost:3000/.
-
-Open `docs/intro.md` (this page) and edit some lines: the site **reloads automatically** and displays your changes.
+:::note[Nguồn tham khảo]
+Phần lớn nội dung Java Core được chắt lọc và viết lại từ loạt bài của [Jakob Jenkov](https://jenkov.com/tutorials/java/index.html), có bổ sung những thay đổi của các phiên bản Java mới và các ví dụ liên hệ với Spring. Mỗi bài đều ghi nguồn ở cuối.
+:::
