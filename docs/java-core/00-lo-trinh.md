@@ -1,7 +1,7 @@
 ---
 title: Lộ trình học Java Core
 sidebar_label: Lộ trình
-description: Lộ trình 12 phần để hiểu bản chất Java Core, tổng hợp và chắt lọc từ loạt bài Java của Jakob Jenkov.
+description: Lộ trình 13 phần để hiểu bản chất Java Core, tổng hợp và chắt lọc từ loạt bài Java của Jakob Jenkov.
 tags: [java-core, roadmap]
 ---
 
@@ -15,18 +15,20 @@ Mục tiêu không phải là học thuộc API, mà là **hiểu tại sao Java
 
 ```mermaid
 flowchart TB
-  A[1. Nền tảng ngôn ngữ] --> B[2. OOP]
-  B --> C[3. Exception]
-  B --> D[4. Generics]
-  D --> E[5. Collections]
-  E --> F[6. Lập trình hàm & Stream]
-  C --> G[7. Concurrency]
+  A[1. Nền tảng ngôn ngữ] --> M[2. Bộ nhớ JVM]
+  M --> B[3. OOP]
+  B --> C[4. Exception]
+  B --> D[5. Generics]
+  D --> E[6. Collections]
+  E --> F[7. Lập trình hàm & Stream]
+  C --> G[8. Concurrency]
   F --> G
-  E --> H[8. IO & NIO]
-  B --> I[9. Date & Time]
-  B --> J[10. Reflection]
-  C --> K[11. JDBC]
-  A --> L[12. Regex, Logging, JSON]
+  M --> G
+  E --> H[9. IO & NIO]
+  B --> I[10. Date & Time]
+  B --> J[11. Reflection]
+  C --> K[12. JDBC]
+  A --> L[13. Regex, Logging, JSON]
 ```
 
 ## Các phần
@@ -34,19 +36,20 @@ flowchart TB
 | # | Phần | Nội dung chính | Mức độ hỏi phỏng vấn | Thời gian gợi ý |
 |---|---|---|---|---|
 | 1 | [Nền tảng ngôn ngữ](./01-nen-tang/01-jvm-jdk-jre.md) | JVM, kiểu dữ liệu, String, class/object | ⭐⭐⭐ Rất hay hỏi | 1 tuần |
-| 2 | [OOP](./02-oop/01-encapsulation.md) | 4 tính chất, interface vs abstract class | ⭐⭐⭐ Rất hay hỏi | 3–4 ngày |
-| 3 | [Exception](./03-exception/01-try-catch-finally.md) | try-catch-finally, checked vs unchecked | ⭐⭐⭐ Rất hay hỏi | 2 ngày |
-| 4 | [Generics](./04-generics/01-generic-class-method.md) | Generic class/method, wildcard, type erasure | ⭐⭐ Hay hỏi | 2 ngày |
-| 5 | [Collections](./05-collections/01-tong-quan.md) | List, Set, Map, HashMap internals, equals/hashCode | ⭐⭐⭐ Rất hay hỏi | 1 tuần |
-| 6 | [Lập trình hàm & Stream](./06-functional/01-nguyen-ly.md) | Lambda, functional interface, Stream API | ⭐⭐⭐ Rất hay hỏi | 4–5 ngày |
-| 7 | [Concurrency](./07-concurrency/01-thread-co-ban.md) | Thread, JMM, synchronized/volatile, ExecutorService | ⭐⭐⭐ Rất hay hỏi | 1,5 tuần |
-| 8 | [IO & NIO](./08-io-nio/01-io-tong-quan.md) | Byte/char stream, buffer, NIO | ⭐ Thỉnh thoảng | 2–3 ngày |
-| 9 | [Date & Time](./09-date-time/01-legacy-vs-java-time.md) | `java.time`, múi giờ | ⭐⭐ Hay gặp khi làm thật | 1 ngày |
-| 10 | [Reflection](./10-reflection/01-reflection-co-ban.md) | Reflection, dynamic proxy | ⭐⭐ Hay hỏi (liên quan Spring) | 2 ngày |
-| 11 | [JDBC](./11-jdbc/01-jdbc-co-ban.md) | PreparedStatement, transaction | ⭐⭐ Hay hỏi | 2 ngày |
-| 12 | [Regex, Logging, JSON](./12-khac/01-regex.md) | Công cụ dùng hằng ngày | ⭐ Thỉnh thoảng | 2 ngày |
+| 2 | [Bộ nhớ JVM](./02-bo-nho-jvm/01-bo-cuc-bo-nho-jvm.md) | Stack, heap, metaspace, stack frame, Garbage Collection, memory leak | ⭐⭐⭐ Rất hay hỏi | 3–4 ngày |
+| 3 | [OOP](./03-oop/01-encapsulation.md) | 4 tính chất, interface vs abstract class | ⭐⭐⭐ Rất hay hỏi | 3–4 ngày |
+| 4 | [Exception](./04-exception/01-try-catch-finally.md) | try-catch-finally, checked vs unchecked | ⭐⭐⭐ Rất hay hỏi | 2 ngày |
+| 5 | [Generics](./05-generics/01-generic-class-method.md) | Generic class/method, wildcard, type erasure | ⭐⭐ Hay hỏi | 2 ngày |
+| 6 | [Collections](./06-collections/01-tong-quan.md) | List, Set, Map, HashMap internals, equals/hashCode | ⭐⭐⭐ Rất hay hỏi | 1 tuần |
+| 7 | [Lập trình hàm & Stream](./07-functional/01-nguyen-ly.md) | Lambda, functional interface, Stream API | ⭐⭐⭐ Rất hay hỏi | 4–5 ngày |
+| 8 | [Concurrency](./08-concurrency/01-thread-co-ban.md) | Thread, JMM, synchronized/volatile, ExecutorService | ⭐⭐⭐ Rất hay hỏi | 1,5 tuần |
+| 9 | [IO & NIO](./09-io-nio/01-io-tong-quan.md) | Byte/char stream, buffer, NIO | ⭐ Thỉnh thoảng | 2–3 ngày |
+| 10 | [Date & Time](./10-date-time/01-legacy-vs-java-time.md) | `java.time`, múi giờ | ⭐⭐ Hay gặp khi làm thật | 1 ngày |
+| 11 | [Reflection](./11-reflection/01-reflection-co-ban.md) | Reflection, dynamic proxy | ⭐⭐ Hay hỏi (liên quan Spring) | 2 ngày |
+| 12 | [JDBC](./12-jdbc/01-jdbc-co-ban.md) | PreparedStatement, transaction | ⭐⭐ Hay hỏi | 2 ngày |
+| 13 | [Regex, Logging, JSON](./13-khac/01-regex.md) | Công cụ dùng hằng ngày | ⭐ Thỉnh thoảng | 2 ngày |
 
-Nếu thời gian gấp, ưu tiên các phần ⭐⭐⭐ trước: **1 → 2 → 3 → 5 → 6 → 7**.
+Nếu thời gian gấp, ưu tiên các phần ⭐⭐⭐ trước: **1 → 2 → 3 → 4 → 6 → 7 → 8**.
 
 ## Mỗi bài được viết theo cùng một khung
 

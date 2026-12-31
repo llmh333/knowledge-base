@@ -1,0 +1,7 @@
+{
+  "label": "Phần 2 · Bộ nhớ JVM",
+  "link": {
+    "type": "generated-index",
+    "description": "Stack, heap, metaspace, stack frame, Garbage Collection và cách điều tra rò rỉ bộ nhớ."
+  }
+}

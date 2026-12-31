@@ -6,6 +6,7 @@ import styles from './styles.module.css';
 // Viết xong một phần thì đổi ready thành true.
 export const PHASES = [
   {title: 'Nền tảng ngôn ngữ', desc: 'JVM, kiểu dữ liệu, String, class và object', stars: 3, count: 12, ready: true, to: '/docs/java-core/nen-tang/jvm-jdk-jre'},
+  {title: 'Bộ nhớ JVM', desc: 'Stack, heap, Garbage Collection, memory leak', stars: 3, count: 4, ready: true, to: '/docs/java-core/bo-nho-jvm/bo-cuc-bo-nho-jvm'},
   {title: 'OOP', desc: '4 tính chất, interface và abstract class', stars: 3, count: 5, ready: true, to: '/docs/java-core/oop/encapsulation'},
   {title: 'Exception', desc: 'try-catch-finally, checked và unchecked', stars: 3, count: 3, ready: true, to: '/docs/java-core/exception/try-catch-finally'},
   {title: 'Generics', desc: 'Generic class, wildcard, type erasure', stars: 2, count: 3, ready: true, to: '/docs/java-core/generics/generic-class-method'},
@@ -69,7 +70,7 @@ export default function HomepageFeatures() {
         <div className="container">
           <Heading as="h2" className="text--center">Lộ trình Java Core</Heading>
           <p className="text--center margin-bottom--lg">
-            12 phần, học theo thứ tự từ trên xuống. Số sao là mức độ hay bị hỏi khi phỏng vấn.
+            13 phần, học theo thứ tự từ trên xuống. Số sao là mức độ hay bị hỏi khi phỏng vấn.
           </p>
           <div className={styles.grid}>
             {PHASES.map((p, i) => (

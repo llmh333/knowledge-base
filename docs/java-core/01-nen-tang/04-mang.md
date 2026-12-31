@@ -5,14 +5,7 @@ description: Mảng trong bộ nhớ, kích thước cố định, mảng nhiề
 tags: [java-core, interview]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
-
-- Mảng trong Java là kiểu nguyên thủy hay object?
-- Tại sao mảng không thay đổi kích thước được? Khi nào dùng mảng, khi nào dùng `ArrayList`?
-- `Arrays.copyOf` copy sâu hay nông?
-- So sánh hai mảng thế nào cho đúng?
-
-## Bản chất: mảng là object nằm trên heap
+## Bản chất: Mảng là object nằm trên heap
 
 Mảng là **object**, kể cả mảng `int[]`. Biến mảng chỉ giữ địa chỉ, còn các phần tử nằm **liền nhau** trên heap. Nhờ nằm liền nhau, truy cập phần tử thứ `i` chỉ cần tính `địa chỉ đầu + i × kích thước phần tử`, nên luôn là **O(1)**.
 

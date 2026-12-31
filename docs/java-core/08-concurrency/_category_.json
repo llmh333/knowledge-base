@@ -1,0 +1,7 @@
+{
+  "label": "Phần 8 · Concurrency",
+  "link": {
+    "type": "generated-index",
+    "description": "Đa luồng, Java Memory Model và java.util.concurrent."
+  }
+}
