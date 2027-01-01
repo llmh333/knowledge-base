@@ -1,10 +1,10 @@
 ---
 title: Functional interface
 description: Định nghĩa functional interface, @FunctionalInterface, các interface có sẵn trong java.util.function, bản dành cho kiểu nguyên thủy, tự viết functional interface.
-tags: [functional, interview]
+tags: [functional]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Functional interface là gì? `@FunctionalInterface` có bắt buộc không?
 - Kể tên các functional interface có sẵn trong Java 8.

@@ -2,10 +2,10 @@
 title: "Date, Calendar cũ và lý do có java.time"
 sidebar_label: Date cũ và java.time
 description: Những vấn đề của java.util.Date, Calendar, SimpleDateFormat, java.sql.Timestamp, vì sao Java 8 tạo ra java.time, và cách chuyển đổi giữa API cũ và mới.
-tags: [date-time, interview]
+tags: [date-time]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `java.util.Date` có vấn đề gì? Tại sao Java 8 tạo ra `java.time`?
 - `SimpleDateFormat` có thread-safe không?
@@ -126,7 +126,7 @@ Khi phải làm việc với thư viện cũ, chuyển đổi qua `Instant`:
 
 Từ JDBC 4.2, có thể đọc và ghi trực tiếp kiểu `java.time` mà không cần `java.sql.Date` hay `Timestamp`: `rs.getObject("created_at", LocalDateTime.class)`, `ps.setObject(1, localDate)`. Hibernate 5.2+ và Spring Data JPA cũng hỗ trợ sẵn.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Không dùng `SimpleDateFormat` làm field `static`** dùng chung. Nếu bắt buộc phải dùng API cũ, tạo mới mỗi lần, hoặc dùng `ThreadLocal<SimpleDateFormat>`. Tốt nhất là chuyển sang `DateTimeFormatter`.
 - **Code mới không dùng `Date`, `Calendar`, `SimpleDateFormat`**. Chỉ chuyển đổi ở ranh giới với thư viện cũ.
 - In một `Date` ra log ở máy chủ có múi giờ UTC và máy dev ở UTC+7 sẽ thấy hai giờ khác nhau, dù cùng một thời điểm.

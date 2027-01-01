@@ -2,10 +2,10 @@
 title: Stack và stack frame
 sidebar_label: Stack và stack frame
 description: Stack frame gồm những gì, vòng đời của một lời gọi method, StackOverflowError và -Xss, vì sao biến cục bộ thread-safe, liên hệ với pass-by-value.
-tags: [jvm, memory, interview]
+tags: [jvm, memory]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Mỗi lần gọi method, JVM làm gì với bộ nhớ? Stack frame chứa những gì?
 - `StackOverflowError` do đâu? Xử lý thế nào?
@@ -169,7 +169,7 @@ Chạy với các kích thước stack khác nhau (`-Xss` đặt kích thước 
 - Cắt vòng tham chiếu trong `toString()`/`hashCode()` (không in lại đối tượng cha).
 - Tăng `-Xss` chỉ là **chữa triệu chứng**. Nếu đệ quy vô hạn thì stack lớn đến đâu cũng hết.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`StackOverflowError` là `Error`, không phải `Exception`.** Về kỹ thuật bắt được (như trong demo), nhưng không nên coi đó là cách xử lý. Sau khi bắt, chương trình thường ở trạng thái không đáng tin.
 - **Nó không làm JVM chết**, chỉ thread gặp lỗi bị ảnh hưởng. Ví dụ trên cho thấy `main` vẫn chạy tiếp.
 - **Hết stack khác hết heap.** Gặp `StackOverflowError` là đệ quy quá sâu. Gặp `OutOfMemoryError: Java heap space` là quá nhiều object. Hai lỗi, hai vùng nhớ, hai cách chữa khác nhau.

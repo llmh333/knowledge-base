@@ -2,10 +2,10 @@
 title: "Format và parse ngày giờ"
 sidebar_label: Format và parse
 description: DateTimeFormatter thay cho SimpleDateFormat, các formatter có sẵn theo chuẩn ISO, ký hiệu pattern và các bẫy yyyy và YYYY, MM và mm, HH và hh, parse chặt chẽ, định dạng ngày giờ trong JSON với Jackson.
-tags: [date-time, interview]
+tags: [date-time]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Format và parse ngày giờ trong Java 8+ như thế nào?
 - Pattern `YYYY-MM-dd` có vấn đề gì?
@@ -104,7 +104,7 @@ public class FormatParseDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`YYYY` là năm theo tuần** (week-based year), không phải năm lịch. Vài ngày cuối tháng 12 có thể thuộc tuần đầu tiên của năm sau, nên `YYYY` in ra năm sau. Lỗi này chỉ lộ ra vào cuối năm, và từng gây sự cố ở nhiều hệ thống lớn. Luôn dùng `yyyy` (hoặc `uuuu`).
 - **`mm` là phút, `MM` là tháng.** `dd/mm/yyyy` in ra số phút ở vị trí tháng.
 - **`HH` là 0–23, `hh` là 1–12** và cần đi kèm `a` (SA/CH), nếu không 9 giờ sáng và 9 giờ tối in ra giống nhau.

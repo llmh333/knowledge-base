@@ -2,10 +2,10 @@
 title: "Java chạy như thế nào: JDK, JRE, JVM"
 sidebar_label: JDK, JRE, JVM
 description: Từ file .java đến chương trình đang chạy, vai trò của javac, bytecode, JVM, JIT, JRE và JDK.
-tags: [java-core, jvm, interview]
+tags: [java-core, jvm]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - JDK, JRE và JVM khác nhau thế nào?
 - "Write once, run anywhere" nghĩa là gì? Java có phải ngôn ngữ thông dịch không?
@@ -82,7 +82,7 @@ Tại sao lại là `public static void main(String[] args)`?
 | `String[] args` | Các tham số dòng lệnh |
 
 :::note[Java 21+]
-Từ Java 21 (preview) đến Java 25 (chính thức), bạn có thể viết `void main()` ngắn gọn mà không cần `public static` hay `String[] args`. Nhưng khi phỏng vấn, hãy giải thích được dạng đầy đủ ở trên.
+Từ Java 21 (preview) đến Java 25 (chính thức), bạn có thể viết `void main()` ngắn gọn mà không cần `public static` hay `String[] args`. Nhưng bạn vẫn nên giải thích được dạng đầy đủ ở trên.
 :::
 
 ## Classpath và package
@@ -102,7 +102,7 @@ java -cp classes com.example.app.Main   # -cp: nơi JVM tìm file .class
 
 ## Bẫy thường gặp
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **"Java là ngôn ngữ thông dịch"**: chưa đúng. Java biên dịch sang bytecode, sau đó JVM vừa thông dịch vừa dùng JIT để biên dịch sang mã máy.
 - **"JVM độc lập nền tảng"**: sai. **Bytecode** mới độc lập nền tảng. JVM thì mỗi hệ điều hành có một bản riêng.
 - **`ClassNotFoundException` và `NoClassDefFoundError`**: cái đầu xảy ra khi bạn chủ động nạp class theo tên (ví dụ `Class.forName`) mà không tìm thấy. Cái sau xảy ra khi class có lúc biên dịch nhưng thiếu lúc chạy.

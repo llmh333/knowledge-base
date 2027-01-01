@@ -1,10 +1,10 @@
 ---
 title: Biến và kiểu dữ liệu
 description: Kiểu nguyên thủy và kiểu tham chiếu, stack và heap, wrapper class, autoboxing, Integer cache, var.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Java có những kiểu nguyên thủy nào? Khác gì kiểu tham chiếu?
 - Autoboxing và unboxing là gì? Có nguy hiểm gì không?
@@ -84,7 +84,7 @@ public class BoxingDemo {
 
 Tại sao `127` cho `true` còn `128` cho `false`? Vì `Integer.valueOf` **cache sẵn** các object từ **-128 đến 127**. Trong khoảng này, mọi lần boxing đều trả về cùng một object, nên `==` (so sánh địa chỉ) ra `true`. Ngoài khoảng này, mỗi lần boxing tạo object mới.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Luôn so sánh wrapper bằng `equals()`**, không dùng `==`. Code dùng `==` có thể "chạy đúng" khi test với số nhỏ rồi sai trên production khi số lớn hơn 127.
 - **Unboxing `null` gây `NullPointerException`**:
   ```java

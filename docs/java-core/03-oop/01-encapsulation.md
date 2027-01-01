@@ -2,10 +2,10 @@
 title: Tính đóng gói (Encapsulation)
 sidebar_label: Đóng gói
 description: Đóng gói là bảo vệ tính hợp lệ của dữ liệu, không chỉ là private + getter/setter. Tell, don't ask và immutable object.
-tags: [oop, interview]
+tags: [oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tính đóng gói là gì? Cho ví dụ thực tế.
 - Để field `private` rồi sinh getter/setter cho mọi field có phải là đóng gói không?
@@ -103,7 +103,7 @@ Mức đóng gói cao nhất là **immutable object** (`String`, `record`, `Loca
 2. **Đổi cách cài đặt bên trong mà không ảnh hưởng bên ngoài**: ví dụ đổi `balance` từ `long` sang `BigDecimal` mà các nơi gọi `deposit` không cần sửa gì.
 3. **Dễ debug**: trạng thái chỉ đổi qua vài method, nên đặt breakpoint là biết ai đã đổi nó.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 Trả lời "đóng gói là để field private và có getter/setter" là **chưa đủ** và dễ bị hỏi vặn. Hãy nói tới **mục đích**: bảo vệ tính hợp lệ của dữ liệu, chỉ mở ra hành vi chứ không mở ra dữ liệu.
 :::
 

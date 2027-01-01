@@ -2,10 +2,10 @@
 title: "BlockingQueue và Producer-Consumer"
 sidebar_label: BlockingQueue
 description: Mẫu producer-consumer và lợi ích, BlockingQueue với bốn nhóm method, ArrayBlockingQueue, LinkedBlockingQueue và các cài đặt khác, backpressure, poison pill.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Viết producer-consumer bằng Java.
 - `BlockingQueue` có những method nào? `put`/`take` khác `offer`/`poll` thế nào?
@@ -109,7 +109,7 @@ public class ProducerConsumerDemo {
 
 **Poison pill** là một phần tử đặc biệt báo cho consumer biết "hết việc, dừng lại". Có N consumer thì phải gửi N viên. Cách khác là `shutdownNow()` để interrupt các consumer đang chờ ở `take()`.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - `new LinkedBlockingQueue<>()` không truyền giới hạn thì gần như **không giới hạn**, nên mất tác dụng backpressure, và có thể gây `OutOfMemoryError` khi producer nhanh hơn consumer. Đây chính là hàng đợi bên trong `Executors.newFixedThreadPool`.
 - Hàng đợi trong bộ nhớ sẽ **mất hết dữ liệu** khi ứng dụng khởi động lại. Việc quan trọng (thanh toán, gửi email xác nhận) cần message queue bền vững (Kafka, RabbitMQ) hoặc lưu vào database.
 :::

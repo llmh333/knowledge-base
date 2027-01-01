@@ -2,10 +2,10 @@
 title: "Regular expression"
 sidebar_label: Regex
 description: Pattern và Matcher, matches, find, lookingAt, nhóm và nhóm có tên, replaceAll, split, cú pháp thường dùng, greedy và lazy, biên dịch Pattern một lần, ReDoS do backtracking.
-tags: [tools, regex, interview]
+tags: [tools, regex]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `matches()` và `find()` khác nhau thế nào?
 - Tại sao không nên gọi `String.matches()` trong vòng lặp?
@@ -96,7 +96,7 @@ public class RegexDemo {
 
 Mặc định các lượng từ `*`, `+`, `{n,m}` là **greedy** (tham lam): khớp **dài nhất có thể**. `<.+>` trên `<b>đậm</b>` khớp cả chuỗi, từ `<` đầu tới `>` cuối. Thêm `?` phía sau (`*?`, `+?`) để thành **lazy**: khớp **ngắn nhất có thể**, nên `<.+?>` chỉ khớp `<b>`.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`matches()` yêu cầu khớp toàn bộ chuỗi**, như thể có sẵn `^...$`. `find()` chỉ cần một đoạn bên trong. Dùng nhầm `matches()` để "tìm xem có số điện thoại trong chuỗi không" sẽ luôn ra `false`.
 - **Gọi `group()` trước khi `find()` hoặc `matches()` thành công** ném `IllegalStateException`.
 - **Ghép dữ liệu người dùng vào regex** mà không `Pattern.quote` thì các ký tự `.`, `+`, `(`, `[` bị hiểu là cú pháp. Tương tự, trong chuỗi thay thế của `replaceAll`, `$` và `\` có nghĩa đặc biệt: dùng `Matcher.quoteReplacement`.

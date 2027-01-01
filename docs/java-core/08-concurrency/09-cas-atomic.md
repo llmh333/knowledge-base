@@ -2,10 +2,10 @@
 title: "Compare-and-swap và Atomic"
 sidebar_label: CAS và Atomic
 description: Compare-and-swap là gì, optimistic locking không chặn thread, AtomicInteger, AtomicReference, vấn đề ABA và AtomicStampedReference, LongAdder.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `AtomicInteger` hoạt động thế nào? Tại sao nó thread-safe mà không cần `synchronized`?
 - Compare-and-swap (CAS) là gì?

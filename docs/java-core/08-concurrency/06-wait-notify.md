@@ -2,10 +2,10 @@
 title: "Thread signaling: wait() và notify()"
 sidebar_label: wait và notify
 description: Báo hiệu giữa các thread bằng wait, notify, notifyAll, vì sao phải gọi trong synchronized, missed signal, spurious wakeup và vòng lặp while.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `wait()`, `notify()`, `notifyAll()` dùng để làm gì? Tại sao chúng nằm trong `Object` chứ không phải `Thread`?
 - Tại sao phải gọi `wait()` trong khối `synchronized`?
@@ -113,7 +113,7 @@ public class WaitNotifyDemo {
 Dùng `notifyAll` thay vì `notify` ở đây vì producer và consumer **cùng chờ trên một object** với hai điều kiện khác nhau. `notify` có thể đánh thức nhầm một producer khác thay vì consumer, và chương trình bị treo.
 
 :::tip[Áp dụng thực tế]
-`wait`/`notify` là cơ chế cấp thấp, dễ sai. Trong code thực tế, dùng các công cụ trong `java.util.concurrent`: `BlockingQueue` cho producer-consumer, `CountDownLatch` để chờ nhiều việc xong, `Condition` của `ReentrantLock` khi cần nhiều điều kiện chờ riêng biệt (`notFull`, `notEmpty`). Học `wait`/`notify` để hiểu bản chất và trả lời phỏng vấn.
+`wait`/`notify` là cơ chế cấp thấp, dễ sai. Trong code thực tế, dùng các công cụ trong `java.util.concurrent`: `BlockingQueue` cho producer-consumer, `CountDownLatch` để chờ nhiều việc xong, `Condition` của `ReentrantLock` khi cần nhiều điều kiện chờ riêng biệt (`notFull`, `notEmpty`). Học `wait`/`notify` để hiểu bản chất của việc phối hợp giữa các thread.
 :::
 
 ## sleep() và wait()

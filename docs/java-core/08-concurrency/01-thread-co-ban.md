@@ -2,10 +2,10 @@
 title: "Thread: tạo, khởi chạy và virtual thread"
 sidebar_label: Thread cơ bản
 description: Concurrency khác parallelism, lợi ích và chi phí của đa luồng, tạo thread bằng Runnable, start khác run, vòng đời thread, join, interrupt, daemon thread, virtual thread trong Java 21.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Concurrency (đồng thời) và parallelism (song song) khác nhau thế nào?
 - Có mấy cách tạo thread? Gọi `run()` thay cho `start()` thì sao?
@@ -48,7 +48,7 @@ Thread t4 = Thread.ofVirtual().start(() -> System.out.println("virtual"));
 
 Nên dùng `Runnable` thay vì kế thừa `Thread`: tách **việc cần làm** khỏi **cách chạy nó**, nên cùng một `Runnable` có thể đưa cho `Thread`, cho thread pool, hay cho virtual thread. Trong thực tế, gần như luôn dùng `ExecutorService` thay vì tự `new Thread`.
 
-:::caution[Bẫy phỏng vấn: run() khác start()]
+:::caution[Bẫy thường gặp: run() khác start()]
 `t.run()` chỉ là gọi một method bình thường **trên thread hiện tại**, không có thread mới nào được tạo ra. Chỉ `t.start()` mới tạo thread mới rồi gọi `run()` trên thread đó. Gọi `start()` hai lần trên cùng một thread sẽ ném `IllegalThreadStateException`.
 :::
 

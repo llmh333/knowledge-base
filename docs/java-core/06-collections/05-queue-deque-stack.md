@@ -2,10 +2,10 @@
 title: Queue, Deque và Stack
 sidebar_label: Queue, Deque, Stack
 description: Hai nhóm method của Queue, ArrayDeque làm stack và queue, vì sao không dùng class Stack, PriorityQueue là binary heap.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `offer`/`poll`/`peek` khác `add`/`remove`/`element` thế nào?
 - Muốn dùng stack trong Java thì dùng class nào? Tại sao không nên dùng `Stack`?
@@ -108,7 +108,7 @@ public class QueueDequeDemo {
 ```
 
 :::tip[Áp dụng thực tế]
-Bài toán "top K phần tử lớn nhất" dùng min-heap kích thước K, đạt O(n log K) thay vì sắp xếp cả mảng O(n log n). Đây là dạng bài hay gặp khi phỏng vấn thuật toán. Còn queue dùng chung giữa nhiều thread (producer-consumer) thì dùng `BlockingQueue`, sẽ học ở phần Concurrency.
+Bài toán "top K phần tử lớn nhất" dùng min-heap kích thước K, đạt O(n log K) thay vì sắp xếp cả mảng O(n log n). Đây là dạng bài thuật toán hay gặp. Còn queue dùng chung giữa nhiều thread (producer-consumer) thì dùng `BlockingQueue`, sẽ học ở phần Concurrency.
 :::
 
 ## Tự kiểm tra

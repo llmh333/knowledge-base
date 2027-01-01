@@ -1,10 +1,10 @@
 ---
 title: equals() và hashCode()
 description: Hợp đồng của equals và hashCode, vì sao phải override cả hai, cách viết đúng, getClass hay instanceof, bẫy với JPA entity.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tại sao override `equals()` thì phải override `hashCode()`?
 - Hai object có `hashCode` bằng nhau thì có `equals` không? Ngược lại thì sao?

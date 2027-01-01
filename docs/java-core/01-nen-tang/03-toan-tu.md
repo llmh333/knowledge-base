@@ -2,10 +2,10 @@
 title: Toán tử và phép tính số học
 sidebar_label: Toán tử
 description: Chia số nguyên, tràn số, sai số dấu phẩy động, BigDecimal, ++i và i++, toán tử so sánh và logic.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `5 / 2` bằng bao nhiêu? `-7 % 3` bằng bao nhiêu?
 - Tại sao `0.1 + 0.2 != 0.3`? Tính tiền thì dùng kiểu gì?

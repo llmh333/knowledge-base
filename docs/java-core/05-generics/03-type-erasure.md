@@ -1,10 +1,10 @@
 ---
 title: Type erasure
 description: Trình biên dịch xóa thông tin generics thế nào, những giới hạn do type erasure gây ra, heap pollution, cách lấy lại thông tin kiểu bằng type token.
-tags: [generics, interview]
+tags: [generics]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Type erasure là gì? Tại sao Java lại chọn cách này?
 - Tại sao không viết được `new T()` hay `new T[10]`?

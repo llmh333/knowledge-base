@@ -2,10 +2,10 @@
 title: "Path và Files"
 sidebar_label: Path và Files
 description: Path thay cho File, resolve, relativize, normalize, đọc và ghi file bằng một dòng với Files, copy, move, delete, duyệt thư mục với Files.walk, những bẫy khi dùng Files.lines và Files.readAllLines.
-tags: [io, nio, interview]
+tags: [io, nio]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `java.io.File` và `java.nio.file.Path` khác nhau thế nào? Nên dùng cái nào?
 - Đọc một file văn bản 5 GB như thế nào để không bị hết bộ nhớ?
@@ -127,7 +127,7 @@ public class FilesDemo {
 | Kiểm tra | `exists`, `isRegularFile`, `isDirectory`, `isReadable`, `size`, `getLastModifiedTime` |
 | Duyệt | `list` (một cấp), `walk` (đệ quy), `find` (đệ quy có điều kiện), `walkFileTree` (kiểm soát chi tiết bằng visitor) |
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`readAllLines`/`readString`/`readAllBytes` nạp cả file vào bộ nhớ.** File vài GB sẽ gây `OutOfMemoryError`. Với file lớn, dùng `Files.lines()` hoặc `newBufferedReader()` để xử lý từng dòng.
 - **Stream từ `Files.lines()`, `Files.list()`, `Files.walk()` giữ file hoặc thư mục đang mở.** Phải đóng bằng try-with-resources, nếu không sẽ rò rỉ file handle. Đây là trường hợp hiếm hoi một Stream của Stream API cần được đóng.
 - **`Files.delete()` không xóa được thư mục không rỗng.** Phải xóa các file con trước, ví dụ duyệt bằng `Files.walk` rồi sắp xếp ngược như trong demo.

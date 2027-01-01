@@ -2,10 +2,10 @@
 title: "Luồng điều khiển: if, switch, vòng lặp"
 sidebar_label: Luồng điều khiển
 description: if và toán tử ba ngôi, switch truyền thống và switch expression, pattern matching với instanceof, for, for-each, while, break và continue.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `switch` nhận những kiểu dữ liệu nào? Quên `break` thì chuyện gì xảy ra?
 - Switch expression (Java 14+) khác `switch` truyền thống thế nào?

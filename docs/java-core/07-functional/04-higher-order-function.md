@@ -1,10 +1,10 @@
 ---
 title: Higher-order function
 description: Hàm nhận hàm hoặc trả về hàm, ví dụ trong thư viện chuẩn, tự viết retry, memoize, decorator, và cách Spring dùng higher-order function.
-tags: [functional, interview]
+tags: [functional]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Higher-order function là gì? Cho ví dụ trong Java.
 - Viết một hàm nhận vào một hàm khác và trả về phiên bản có thêm tính năng (log, cache, retry).

@@ -2,10 +2,10 @@
 title: "synchronized và volatile"
 sidebar_label: synchronized và volatile
 description: synchronized trên method instance, method static và khối lệnh, đồng bộ trên object nào, reentrant, volatile đảm bảo gì và không đảm bảo gì, double-checked locking.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `synchronized` method instance và `synchronized` method static khóa trên object nào?
 - `synchronized` và `volatile` khác nhau thế nào?

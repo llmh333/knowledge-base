@@ -2,10 +2,10 @@
 title: "Sắp xếp: Comparable và Comparator"
 sidebar_label: Comparable và Comparator
 description: Thứ tự tự nhiên với Comparable, nhiều cách sắp xếp với Comparator, Comparator.comparing và thenComparing, bẫy trừ số bị tràn, TimSort ổn định, lớp tiện ích Collections.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `Comparable` và `Comparator` khác nhau thế nào?
 - Viết `compareTo` bằng `return this.age - other.age;` có vấn đề gì?
@@ -98,7 +98,7 @@ Các method hay dùng của `Comparator`:
 | `Comparator.reverseOrder()` / `naturalOrder()` | Thứ tự tự nhiên đảo ngược / bình thường |
 | `Comparator.nullsFirst(...)` / `nullsLast(...)` | Xử lý giá trị `null` |
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Đừng so sánh bằng phép trừ** (`a.age - b.age`): với số âm lớn hoặc dương lớn, phép trừ bị tràn và đổi dấu, khiến kết quả sắp xếp sai. Dùng `Integer.compare(a, b)` hoặc `Comparator.comparingInt(...)`.
 - **`.reversed()` đảo ngược toàn bộ chuỗi phía trước nó**, không chỉ tiêu chí cuối cùng. `comparing(A).thenComparing(B).reversed()` đảo cả A lẫn B. Muốn chỉ đảo B thì viết `thenComparing(B, Comparator.reverseOrder())`.
 - **`compareTo` nên nhất quán với `equals`**: `compareTo` trả về 0 khi và chỉ khi `equals` là `true`. Nếu không, `TreeSet` và `TreeMap` sẽ hoạt động khác với `HashSet` và `HashMap` (xem bài Set).

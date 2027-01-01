@@ -1,10 +1,10 @@
 ---
 title: Nested class
 description: Static nested class, inner class, local class, anonymous class, effectively final và nguy cơ rò rỉ bộ nhớ.
-tags: [java-core, oop, interview]
+tags: [java-core, oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Static nested class khác inner class thế nào?
 - Tại sao biến cục bộ dùng trong anonymous class hoặc lambda phải là "effectively final"?

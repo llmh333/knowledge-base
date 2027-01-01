@@ -2,10 +2,10 @@
 title: "Thread pool và ExecutorService"
 sidebar_label: ExecutorService
 description: Vì sao cần thread pool, ExecutorService, Runnable và Callable, Future, ThreadPoolExecutor bên trong (core, max, queue, rejection policy), các loại pool trong Executors và bẫy của chúng, shutdown đúng cách, task định kỳ.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tại sao dùng thread pool thay vì tạo thread mới cho mỗi việc?
 - `Runnable` và `Callable` khác nhau thế nào? `execute()` và `submit()` khác nhau thế nào?
@@ -69,7 +69,7 @@ new ThreadPoolExecutor(
     rejectedHandler);  // làm gì khi không nhận thêm được task
 ```
 
-**Thứ tự xử lý một task mới** (hay bị hỏi và hay trả lời sai):
+**Thứ tự xử lý một task mới** (dễ nhầm và hay trả lời sai):
 
 ```mermaid
 flowchart TB

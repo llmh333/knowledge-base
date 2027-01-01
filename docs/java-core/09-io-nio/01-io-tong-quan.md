@@ -2,10 +2,10 @@
 title: "Java IO: byte stream và character stream"
 sidebar_label: Tổng quan Java IO
 description: Nguồn và đích dữ liệu, InputStream/OutputStream đọc byte, Reader/Writer đọc ký tự, encoding và UTF-8, cầu nối InputStreamReader, đọc theo từng byte so với theo mảng, try-with-resources.
-tags: [io, interview]
+tags: [io]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Byte stream và character stream khác nhau thế nào? Khi nào dùng cái nào?
 - `InputStreamReader` dùng để làm gì?
@@ -109,7 +109,7 @@ public class IoBasicsDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - `read()` trả về `int` chứ không phải `byte`, vì cần thêm giá trị **-1** để báo hết dữ liệu (một byte chỉ có 256 giá trị, từ 0 tới 255).
 - `read(buffer)` **không đảm bảo đọc đầy buffer**. Nó trả về số byte thực sự đọc được, và với mạng thì số này thường nhỏ hơn kích thước buffer. Luôn dùng giá trị trả về, như `out.write(buffer, 0, n)`.
 - Đọc hoặc ghi **từng byte một** trên file là cực chậm, vì mỗi lần là một lời gọi xuống hệ điều hành. Đọc theo mảng hoặc dùng buffered stream (bài sau).

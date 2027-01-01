@@ -2,10 +2,10 @@
 title: Garbage Collection
 sidebar_label: Garbage Collection
 description: GC roots và reachability, vòng tham chiếu, heap chia thế hệ (young, old), minor và full GC, stop-the-world, các bộ thu gom Serial, Parallel, G1, ZGC và cách đọc GC log.
-tags: [jvm, memory, gc, interview]
+tags: [jvm, memory, gc]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Garbage Collector xác định object nào là "rác" bằng cách nào? GC root là gì?
 - Vòng tham chiếu (A trỏ B, B trỏ A) có bị thu hồi không?
@@ -174,7 +174,7 @@ Chương trình này không giữ lại object nào, nên chỉ thấy toàn **y
 - **`System.gc()` chỉ là gợi ý.** JVM có thể chạy full GC, hoặc bỏ qua. Trong code thật gần như không bao giờ nên gọi, vì full GC rất đắt và JVM thường biết thời điểm tốt hơn bạn. Có thể tắt hẳn bằng `-XX:+DisableExplicitGC`.
 - **`finalize()` đã bị đánh dấu loại bỏ** (deprecated for removal từ Java 18): không biết khi nào chạy, có thể không chạy, và làm chậm GC. Dọn tài nguyên bằng `try-with-resources` (`AutoCloseable`), hoặc `Cleaner` nếu thật sự cần.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **"Java có GC nên không bao giờ rò rỉ bộ nhớ"** là sai. GC chỉ thu hồi object **không truy cập được**. Object bị quên trong một `static List` vẫn truy cập được, nên không bao giờ bị thu hồi (xem bài kế tiếp).
 - **"Gán `null` cho biến để giúp GC"** hầu như không cần với biến cục bộ, vì khi method kết thúc frame đã bị bỏ. Nó chỉ có ý nghĩa với các field của cấu trúc sống lâu (như phần tử của một mảng dùng làm stack tự viết).
 - **GC không chỉ chạy "khi heap đầy"**. Minor GC chạy khi Eden đầy, G1 còn chạy các pha concurrent theo ngưỡng, và `System.gc()` hay công cụ chẩn đoán cũng kích hoạt được.

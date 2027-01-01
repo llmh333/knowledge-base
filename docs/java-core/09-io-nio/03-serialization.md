@@ -1,10 +1,10 @@
 ---
 title: "Serialization"
 description: Chuyển object thành byte với Serializable, ObjectOutputStream và ObjectInputStream, transient, serialVersionUID, constructor không được gọi khi deserialize, lỗ hổng bảo mật, vì sao ngày nay dùng JSON.
-tags: [io, interview]
+tags: [io]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Serialization là gì? Làm sao để một class serialize được?
 - `transient` dùng để làm gì?

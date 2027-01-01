@@ -2,10 +2,10 @@
 title: "Deadlock và starvation"
 sidebar_label: Deadlock và starvation
 description: Deadlock là gì, bốn điều kiện Coffman, phòng tránh bằng thứ tự lấy lock và timeout, phát hiện bằng thread dump, deadlock trong database, starvation, livelock và fairness.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Deadlock là gì? Viết một đoạn code gây deadlock.
 - Làm sao phòng tránh deadlock?

@@ -2,10 +2,10 @@
 title: "CountDownLatch, CyclicBarrier, Semaphore"
 sidebar_label: CountDownLatch, CyclicBarrier, Semaphore
 description: Các công cụ phối hợp thread, CountDownLatch để chờ nhiều việc xong, CyclicBarrier để các thread hẹn gặp nhau, Semaphore để giới hạn số thread truy cập cùng lúc.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `CountDownLatch` và `CyclicBarrier` khác nhau thế nào?
 - Giới hạn chỉ cho tối đa 10 thread gọi một API bên ngoài cùng lúc như thế nào?

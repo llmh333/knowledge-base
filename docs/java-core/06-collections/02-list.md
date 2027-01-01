@@ -2,10 +2,10 @@
 title: "List: ArrayList vs LinkedList"
 sidebar_label: List
 description: ArrayList hoạt động bên trong (mảng động, grow 1.5 lần), LinkedList, vì sao ArrayList gần như luôn thắng, bẫy remove với List<Integer>, subList.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `ArrayList` hoạt động bên trong như thế nào? Khi đầy thì làm sao?
 - `ArrayList` và `LinkedList` khác nhau thế nào? Khi nào dùng `LinkedList`?
@@ -103,7 +103,7 @@ public class ListPitfallsDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`remove(1)` trên `List<Integer>`** gọi `remove(int index)`, không phải xóa giá trị 1. Muốn xóa theo giá trị thì truyền `Integer.valueOf(1)`.
 - **`subList` là view**: sửa list gốc theo cấu trúc (thêm/xóa) sau khi tạo subList sẽ làm subList ném `ConcurrentModificationException` ở lần dùng tiếp theo.
 - **`ArrayList` không thread-safe.** `Vector` là bản cũ có mọi method `synchronized`, chậm và không còn được khuyên dùng. Cần list dùng chung giữa nhiều thread thì cân nhắc `CopyOnWriteArrayList` (khi đọc nhiều, ghi ít) hoặc tự đồng bộ.

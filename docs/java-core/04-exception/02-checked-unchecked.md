@@ -2,10 +2,10 @@
 title: Checked vs unchecked exception
 sidebar_label: Checked vs unchecked
 description: Cây phân cấp Throwable, Error, checked và unchecked exception, cuộc tranh luận checked exception, thiết kế hệ thống exception riêng, @Transactional rollback.
-tags: [exception, interview]
+tags: [exception]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Checked và unchecked exception khác nhau thế nào? Cho ví dụ mỗi loại.
 - `Error` khác `Exception` thế nào? Có nên `catch (Throwable t)` không?

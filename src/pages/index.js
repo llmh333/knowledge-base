@@ -17,7 +17,7 @@ function HomepageHeader() {
           {siteConfig.title}
         </Heading>
         <p className="hero__subtitle">
-          Ôn lại nền tảng Backend Java theo lộ trình, hiểu tới bản chất, bám sát câu hỏi phỏng vấn.
+          Ôn lại nền tảng Backend Java theo lộ trình, hiểu tới bản chất, đi từ câu hỏi đến bản chất.
         </p>
         <div className={styles.buttons}>
           <Link className="button button--secondary button--lg" to="/docs/java-core/lo-trinh">
@@ -40,7 +40,7 @@ export default function Home() {
   return (
     <Layout
       title="Trang chủ"
-      description={`${siteConfig.title}: ${siteConfig.tagline}. Lộ trình ôn tập Java Core cho phỏng vấn Backend.`}>
+      description={`${siteConfig.title}: ${siteConfig.tagline}. Lộ trình ôn tập Java Core cho Backend.`}>
       <HomepageHeader />
       <main>
         <HomepageFeatures />

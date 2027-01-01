@@ -2,10 +2,10 @@
 title: "Lock và ReadWriteLock"
 sidebar_label: Lock và ReadWriteLock
 description: ReentrantLock khác synchronized thế nào, tryLock, lockInterruptibly, fairness, Condition, unlock trong finally, ReadWriteLock.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `ReentrantLock` khác `synchronized` thế nào? Khi nào dùng cái nào?
 - Tại sao phải gọi `unlock()` trong `finally`?
@@ -153,7 +153,7 @@ Lưu ý về reentrance:
 - Thread đang giữ **write lock** có thể lấy thêm **read lock** (hạ cấp, downgrade).
 - Thread đang giữ **read lock** **không thể** nâng lên write lock. Nếu thử, nó sẽ tự chặn chính mình mãi mãi, vì write lock phải chờ mọi read lock được nhả, kể cả read lock của chính nó.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - Quên `unlock()` trong `finally` là lỗi phổ biến nhất khi dùng `Lock`.
 - `ReentrantLock` reentrant, nên một thread gọi `lock()` hai lần thì phải `unlock()` **hai lần**.
 - `ReadWriteLock` không phải lúc nào cũng nhanh hơn: nó tốn thêm chi phí quản lý. Chỉ có lợi khi đọc **nhiều hơn hẳn** ghi và mỗi lần đọc mất một khoảng thời gian đáng kể. Với map dùng chung, `ConcurrentHashMap` thường là lựa chọn tốt hơn cả.

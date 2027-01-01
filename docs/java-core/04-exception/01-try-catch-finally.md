@@ -2,10 +2,10 @@
 title: try-catch-finally và try-with-resources
 sidebar_label: try-catch-finally
 description: Exception lan truyền qua call stack, thứ tự catch, multi-catch, finally và các bẫy với return, try-with-resources và suppressed exception.
-tags: [exception, interview]
+tags: [exception]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Khi một exception được ném ra, JVM xử lý nó như thế nào?
 - `finally` có luôn chạy không? Trường hợp nào không chạy?

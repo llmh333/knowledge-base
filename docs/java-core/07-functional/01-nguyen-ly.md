@@ -2,10 +2,10 @@
 title: Lập trình hàm là gì
 sidebar_label: Nguyên lý lập trình hàm
 description: Pure function, không có side effect, immutable, hàm là giá trị, khai báo thay vì mệnh lệnh, Java hỗ trợ lập trình hàm tới đâu.
-tags: [functional, interview]
+tags: [functional]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Lập trình hàm (functional programming) là gì? Khác lập trình hướng đối tượng thế nào?
 - Pure function là gì? Side effect là gì?

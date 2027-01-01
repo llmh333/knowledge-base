@@ -2,17 +2,17 @@
 title: Map và HashMap hoạt động bên trong
 sidebar_label: Map và HashMap
 description: Cấu trúc bên trong HashMap, hàm hash, collision, treeify, load factor và resize, HashMap không thread-safe, LinkedHashMap làm LRU cache, TreeMap, các method compute và merge.
-tags: [collections, hashmap, interview]
+tags: [collections, hashmap]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `HashMap` hoạt động bên trong như thế nào? Chuyện gì xảy ra khi gọi `put`?
 - Collision là gì? Java 8 cải tiến gì cho `HashMap`?
 - Load factor là gì? Tại sao capacity luôn là lũy thừa của 2?
 - `HashMap`, `LinkedHashMap`, `TreeMap`, `Hashtable`, `ConcurrentHashMap` khác nhau thế nào?
 
-Đây là câu hỏi **gần như chắc chắn gặp** khi phỏng vấn Java backend.
+Đây là phần kiến thức **quan trọng nhất** của Collections, nên hiểu thật kỹ.
 
 ## Cấu trúc bên trong
 
@@ -135,7 +135,7 @@ public class MapDemo {
 
 ## Bẫy thường gặp
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`HashMap` không thread-safe.** Nhiều thread cùng `put` có thể làm mất dữ liệu, và ở Java 7 trở về trước còn có thể tạo vòng lặp vô hạn trong danh sách khi resize. Dùng `ConcurrentHashMap`. `Collections.synchronizedMap` cũng thread-safe nhưng khóa toàn bộ map nên chậm hơn.
 - **Key phải override đúng cả `equals` và `hashCode`**, và **không được thay đổi** sau khi đã đưa vào map. Dùng `String`, wrapper, `enum` hoặc `record` làm key là an toàn nhất.
 - **`get` trả về `null` có hai nghĩa**: không có key, hoặc có key nhưng value là `null`. Dùng `containsKey` hoặc `getOrDefault` để phân biệt.

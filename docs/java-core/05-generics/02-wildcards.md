@@ -2,10 +2,10 @@
 title: Wildcard và nguyên tắc PECS
 sidebar_label: Wildcard và PECS
 description: Generics là invariant, so sánh với mảng covariant, wildcard ?, ? extends, ? super, nguyên tắc PECS và cách đọc chữ ký method trong thư viện chuẩn.
-tags: [generics, interview]
+tags: [generics]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `Integer` là lớp con của `Number`. Vậy `List<Integer>` có phải là lớp con của `List<Number>` không?
 - `List<? extends Number>` và `List<? super Integer>` khác nhau thế nào?

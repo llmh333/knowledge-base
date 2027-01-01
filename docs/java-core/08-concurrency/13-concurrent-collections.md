@@ -2,10 +2,10 @@
 title: "ConcurrentHashMap và concurrent collections"
 sidebar_label: Concurrent collections
 description: Vì sao Hashtable và synchronizedMap chậm, ConcurrentHashMap hoạt động thế nào trong Java 7 và Java 8, thao tác nguyên tử compute và merge, weakly consistent iterator, CopyOnWriteArrayList, ConcurrentSkipListMap.
-tags: [concurrency, collections, interview]
+tags: [concurrency, collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `HashMap`, `Hashtable`, `Collections.synchronizedMap` và `ConcurrentHashMap` khác nhau thế nào?
 - `ConcurrentHashMap` hoạt động bên trong thế nào? Java 7 và Java 8 khác nhau ra sao?

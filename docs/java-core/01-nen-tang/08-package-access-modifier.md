@@ -2,10 +2,10 @@
 title: Package và access modifier
 sidebar_label: Package và access modifier
 description: Package, import, cách chia package theo layer hoặc theo feature, 4 mức access modifier, private constructor.
-tags: [java-core, oop, interview]
+tags: [java-core, oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Java có mấy mức access modifier? Mỗi mức cho phép truy cập từ đâu?
 - `protected` khác default (package-private) thế nào?

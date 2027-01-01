@@ -1,10 +1,10 @@
 ---
 title: "CompletableFuture"
 description: Hạn chế của Future, tạo CompletableFuture với supplyAsync, nối các bước thenApply, thenCompose, thenCombine, allOf, xử lý lỗi với exceptionally và handle, timeout, chọn executor.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `CompletableFuture` khác `Future` thế nào?
 - `thenApply` và `thenCompose` khác nhau thế nào?
@@ -117,7 +117,7 @@ public class CompletableFutureDemo {
 
 Cả hai đều chặn để chờ kết quả. `get()` ném checked exception (`InterruptedException`, `ExecutionException`), còn `join()` ném unchecked `CompletionException`, nên tiện dùng trong lambda. Chỉ gọi chúng ở **cuối** chuỗi, hoặc khi chắc chắn future đã xong (như sau `allOf`).
 
-:::caution[Bẫy phỏng vấn: executor mặc định]
+:::caution[Bẫy thường gặp: executor mặc định]
 `supplyAsync(supplier)` **không truyền executor** sẽ chạy trên `ForkJoinPool.commonPool()`. Pool này dùng chung cho cả JVM (kể cả parallel stream), và chỉ có khoảng **số nhân CPU trừ 1** thread. Nếu các task trong đó chờ IO (gọi API, database), vài request đồng thời là đủ chiếm hết pool, và mọi thứ khác dùng common pool cũng bị chậm theo.
 
 Với việc chờ IO, **luôn truyền executor riêng** (hoặc dùng virtual thread executor trong Java 21).

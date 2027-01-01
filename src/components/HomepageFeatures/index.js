@@ -23,8 +23,8 @@ export const PHASES = [
 const PRINCIPLES = [
   {
     icon: '🎯',
-    title: 'Bắt đầu từ câu hỏi phỏng vấn',
-    text: 'Mỗi bài mở đầu bằng những câu hay bị hỏi, rồi mới đi vào kiến thức để trả lời chúng.',
+    title: 'Bắt đầu từ câu hỏi',
+    text: 'Mỗi bài mở đầu bằng những câu hỏi để tự hỏi, rồi mới đi vào kiến thức để trả lời chúng.',
   },
   {
     icon: '🔍',
@@ -40,7 +40,7 @@ const PRINCIPLES = [
 
 function Stars({n}) {
   return (
-    <span className={styles.stars} title={`Mức độ hỏi phỏng vấn: ${n}/3`}>
+    <span className={styles.stars} title={`Mức độ quan trọng: ${n}/3`}>
       {'★'.repeat(n)}
       <span className={styles.starsOff}>{'★'.repeat(3 - n)}</span>
     </span>
@@ -70,7 +70,7 @@ export default function HomepageFeatures() {
         <div className="container">
           <Heading as="h2" className="text--center">Lộ trình Java Core</Heading>
           <p className="text--center margin-bottom--lg">
-            13 phần, học theo thứ tự từ trên xuống. Số sao là mức độ hay bị hỏi khi phỏng vấn.
+            13 phần, học theo thứ tự từ trên xuống. Số sao là mức độ quan trọng của từng phần.
           </p>
           <div className={styles.grid}>
             {PHASES.map((p, i) => (

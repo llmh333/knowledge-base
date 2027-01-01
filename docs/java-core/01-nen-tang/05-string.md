@@ -1,10 +1,10 @@
 ---
 title: String
 description: String immutable, String pool, == và equals, intern, StringBuilder vs StringBuffer, compact strings, text block.
-tags: [java-core, string, interview]
+tags: [java-core, string]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tại sao `String` là immutable? Lợi ích là gì?
 - String pool là gì? `new String("a")` tạo ra bao nhiêu object?
@@ -75,7 +75,7 @@ flowchart LR
   c[c] --> C
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Luôn so sánh nội dung String bằng `equals()`.** `==` chỉ "tình cờ" đúng khi hai biến cùng trỏ vào pool.
 - **`new String("java")` tạo bao nhiêu object?** Tối đa 2: literal `"java"` trong pool (nếu chưa có) và một object mới trên heap. Trong code thực tế không có lý do gì để viết `new String("...")`.
 - **Tránh `NullPointerException`**: viết `"admin".equals(role)` thay vì `role.equals("admin")`, hoặc dùng `Objects.equals(a, b)`.

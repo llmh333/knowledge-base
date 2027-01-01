@@ -1,10 +1,10 @@
 ---
 title: "ForkJoinPool"
 description: Chia để trị với fork và join, RecursiveTask và RecursiveAction, work stealing, common pool dùng chung với parallel stream và CompletableFuture, khi nào nên và không nên dùng.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `ForkJoinPool` là gì? Khác `ThreadPoolExecutor` thế nào?
 - Work stealing là gì?

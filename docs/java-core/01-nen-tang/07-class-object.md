@@ -2,10 +2,10 @@
 title: "Class, object, field, method, constructor"
 sidebar_label: Class và object
 description: Class và object, static và instance, pass-by-value, overloading, constructor chaining, thứ tự khởi tạo, final.
-tags: [java-core, oop, interview]
+tags: [java-core, oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Java truyền tham trị hay tham chiếu?
 - `static` field/method khác instance field/method thế nào? Method `static` có gọi được method thường không?
@@ -68,7 +68,7 @@ public class PassByValueDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 Câu "object được truyền theo tham chiếu" là **sai**. Nếu Java truyền theo tham chiếu thật sự, thì sau khi gán `box2 = new Box(100)` trong method, biến `b` bên ngoài cũng phải trỏ sang object mới. Thực tế không như vậy.
 :::
 

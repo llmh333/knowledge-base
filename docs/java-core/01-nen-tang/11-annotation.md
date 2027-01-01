@@ -1,10 +1,10 @@
 ---
 title: Annotation
 description: Annotation là metadata, @Retention và @Target, tự viết annotation và đọc nó bằng reflection, cách Spring dùng annotation.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Annotation là gì? Bản thân annotation có "làm" gì không?
 - `@Retention` có những giá trị nào? `@Target` dùng để làm gì?
@@ -97,7 +97,7 @@ public class AnnotationDemo {
 
 Spring hoạt động theo đúng ý tưởng này nhưng ở quy mô lớn hơn. Khi khởi động, Spring quét các class, thấy `@Component` thì tạo bean. Thấy `@Transactional` thì bọc bean trong một **proxy** để mở và commit transaction quanh lời gọi method. Cơ chế proxy được giải thích ở bài [Dynamic proxy](../11-reflection/02-dynamic-proxy.md).
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Tự viết annotation mà quên `@Retention(RUNTIME)`**: giá trị mặc định là `CLASS`, nên `getAnnotation(...)` luôn trả về `null` và "annotation không có tác dụng".
 - **"Annotation làm cho method có transaction"**: sai bản chất. Annotation chỉ là đánh dấu. Proxy do Spring tạo ra mới là thứ mở transaction (và vì thế có bẫy self-invocation, xem bài [Dynamic proxy](../11-reflection/02-dynamic-proxy.md)).
 :::

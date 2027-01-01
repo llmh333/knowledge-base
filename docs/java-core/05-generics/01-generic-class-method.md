@@ -2,10 +2,10 @@
 title: Generic class và generic method
 sidebar_label: Generic class và method
 description: Vì sao cần generics, generic class, generic interface, generic method, type inference, bounded type, Class<T> làm type token, cài đặt Iterable.
-tags: [generics, interview]
+tags: [generics]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Generics giải quyết vấn đề gì? Trước Java 5 người ta viết thế nào?
 - Viết một generic method như thế nào? Đặt `<T>` ở đâu?
@@ -161,7 +161,7 @@ public class GenericsBasicsDemo {
 
 ## Bẫy thường gặp
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Không dùng kiểu nguyên thủy làm tham số kiểu**: `List<int>` không hợp lệ, phải dùng `List<Integer>`.
 - **Đừng dùng raw type** (`List` không có ngoặc nhọn) trong code mới. Raw type tắt toàn bộ kiểm tra kiểu và chỉ còn tồn tại để tương thích với code cũ.
 - **Tham số kiểu của class không dùng được trong thành phần `static`**: `static T instance;` là lỗi, vì field static dùng chung cho mọi `Box<String>`, `Box<Integer>`..., nên không thể có một kiểu `T` cụ thể.

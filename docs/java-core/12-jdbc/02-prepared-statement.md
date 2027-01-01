@@ -2,10 +2,10 @@
 title: "PreparedStatement và SQL injection"
 sidebar_label: PreparedStatement
 description: SQL injection hoạt động thế nào, PreparedStatement chống injection ra sao, lợi ích về hiệu năng, những thứ không truyền tham số được như tên cột và ORDER BY, LIKE, IN, lấy id tự sinh, injection trong JPA.
-tags: [jdbc, database, security, interview]
+tags: [jdbc, database, security]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - SQL injection là gì? Cho ví dụ.
 - `PreparedStatement` chống SQL injection như thế nào?

@@ -2,10 +2,10 @@
 title: "NIO: Buffer, Channel, Selector"
 sidebar_label: NIO
 description: IO và NIO khác nhau thế nào, Buffer với capacity, position, limit và flip, Channel, Selector cho phép một thread phục vụ nhiều kết nối, ứng dụng trong Netty, Tomcat, Spring WebFlux, và virtual thread.
-tags: [io, nio, interview]
+tags: [io, nio]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - IO và NIO khác nhau thế nào?
 - Blocking IO và non-blocking IO khác nhau ra sao?

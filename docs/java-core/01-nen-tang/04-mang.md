@@ -2,7 +2,7 @@
 title: Mảng (Array)
 sidebar_label: Mảng
 description: Mảng trong bộ nhớ, kích thước cố định, mảng nhiều chiều, lớp tiện ích Arrays, copy nông, so sánh mảng.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
 ## Bản chất: Mảng là object nằm trên heap
@@ -86,7 +86,7 @@ public class ArrayCopyDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`a.equals(b)` với mảng là so sánh địa chỉ.** Phải dùng `Arrays.equals`, hoặc `Arrays.deepEquals` cho mảng nhiều chiều.
 - **`Arrays.asList` trả về list cố định kích thước**: `add`/`remove` ném `UnsupportedOperationException`. Cần list thay đổi được thì dùng `new ArrayList<>(Arrays.asList(...))`.
 - **`Arrays.asList(new int[]{1, 2})` cho ra `List<int[]>` chỉ có 1 phần tử**, không phải list gồm 2 số, vì generics không nhận kiểu nguyên thủy.

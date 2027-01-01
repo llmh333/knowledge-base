@@ -2,10 +2,10 @@
 title: "LocalDate, LocalDateTime, ZonedDateTime, Instant, Duration"
 sidebar_label: API java.time
 description: Chọn đúng kiểu trong java.time, LocalDateTime không phải một thời điểm, Instant và ZonedDateTime, giờ mùa hè, Duration và Period, Clock để test, lưu thời gian vào database thế nào.
-tags: [date-time, interview]
+tags: [date-time]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `LocalDateTime`, `ZonedDateTime` và `Instant` khác nhau thế nào? Khi nào dùng cái nào?
 - Lưu thời gian vào database như thế nào cho đúng với người dùng ở nhiều múi giờ?

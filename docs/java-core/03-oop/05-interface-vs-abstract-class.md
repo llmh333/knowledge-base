@@ -1,10 +1,10 @@
 ---
 title: Interface vs abstract class
 description: So sánh interface và abstract class, default method, xung đột default method, khi nào dùng cái nào và cách kết hợp cả hai.
-tags: [oop, interview]
+tags: [oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Interface và abstract class khác nhau thế nào?
 - Từ Java 8, interface có default method rồi thì còn cần abstract class làm gì?
@@ -83,8 +83,8 @@ Spring cũng làm vậy rất nhiều: interface `HandlerInterceptor` và các l
 - Cần cố định khung thuật toán (Template Method).
 - Cần constructor, field hoặc method `protected`.
 
-:::caution[Bẫy phỏng vấn]
-Đừng chỉ liệt kê khác biệt về cú pháp. Người phỏng vấn muốn nghe khác biệt về **thiết kế**: interface là hợp đồng "làm được gì", cho phép đa kế thừa kiểu. Abstract class là "là gì", dùng chung cài đặt và trạng thái. Và cách tốt nhất thường là dùng cả hai cùng lúc.
+:::caution[Bẫy thường gặp]
+Đừng chỉ liệt kê khác biệt về cú pháp. Điều quan trọng hơn là khác biệt về **thiết kế**: interface là hợp đồng "làm được gì", cho phép đa kế thừa kiểu. Abstract class là "là gì", dùng chung cài đặt và trạng thái. Và cách tốt nhất thường là dùng cả hai cùng lúc.
 :::
 
 ## Tự kiểm tra

@@ -2,10 +2,10 @@
 title: Lambda và method reference
 sidebar_label: Lambda và method reference
 description: Cú pháp lambda, lambda khớp với functional interface thế nào, lambda khác anonymous class, variable capture và effectively final, 4 loại method reference.
-tags: [functional, interview]
+tags: [functional]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Lambda là gì? Lambda có kiểu dữ liệu gì?
 - Lambda khác anonymous class thế nào?

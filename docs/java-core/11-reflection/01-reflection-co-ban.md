@@ -2,10 +2,10 @@
 title: "Reflection: Class, Field, Method, Constructor"
 sidebar_label: Reflection cơ bản
 description: Reflection là gì, lấy đối tượng Class, đọc và sửa field, gọi method, tạo object qua constructor, truy cập private, cách Spring, Hibernate, Jackson dùng reflection, nhược điểm và giới hạn của module.
-tags: [reflection, interview]
+tags: [reflection]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Reflection là gì? Cho ví dụ thực tế.
 - Spring dùng reflection ở đâu?
@@ -126,7 +126,7 @@ public class ReflectionDemo {
 | **Phá vỡ đóng gói** | `setAccessible(true)` đọc và sửa được cả field `private`, kể cả field `final` (với class thường) |
 | **Code khó đọc, khó debug** | Nhiều checked exception (`NoSuchMethodException`, `IllegalAccessException`, `InvocationTargetException`...) |
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Exception từ method được gọi bị bọc** trong `InvocationTargetException`. Lấy exception thật bằng `e.getCause()`.
 - **Từ Java 16, JDK đóng gói chặt các package bên trong** (strong encapsulation): `setAccessible(true)` lên field private của class JDK (như `String.value`) ném `InaccessibleObjectException`, trừ khi chạy với `--add-opens`. Các thư viện cũ dựa vào việc này phải cập nhật.
 :::

@@ -2,10 +2,10 @@
 title: "JSON với Jackson"
 sidebar_label: JSON với Jackson
 description: ObjectMapper đọc và ghi JSON, Jackson ghép field thế nào, TypeReference cho kiểu generic, JsonNode, các annotation hay dùng, java.time, lỗi thuộc tính lạ, vòng lặp vô hạn với entity hai chiều, Jackson trong Spring Boot.
-tags: [tools, json, spring, interview]
+tags: [tools, json, spring]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Spring Boot chuyển object thành JSON trong response như thế nào?
 - Jackson dựa vào gì để ghép field JSON với field Java?
@@ -112,7 +112,7 @@ public class JacksonDemo {
 
 Để đổi cách đặt tên cho **mọi** thuộc tính (camelCase sang snake_case), cấu hình một lần: `spring.jackson.property-naming-strategy=SNAKE_CASE`, thay vì gắn `@JsonProperty` khắp nơi.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`FAIL_ON_UNKNOWN_PROPERTIES`**: `new ObjectMapper()` mặc định **ném lỗi** khi JSON có thuộc tính mà class không có. `ObjectMapper` của **Spring Boot tắt tính năng này**, nên cùng một JSON có thể chạy trong ứng dụng nhưng lỗi trong unit test tự `new ObjectMapper()`.
 - **`java.time` cần `JavaTimeModule`**. Không có module, Jackson báo lỗi khi gặp `LocalDate`. Spring Boot đăng ký sẵn.
 - **Vòng lặp vô hạn**: entity `Order` có `List<OrderItem>`, mỗi `OrderItem` có lại `Order`. Ghi `Order` ra JSON sẽ đi vòng mãi và ném `StackOverflowError` hoặc `JsonMappingException: Infinite recursion`. Kèm theo đó, lazy loading của Hibernate có thể chạy thêm nhiều câu SQL hoặc ném `LazyInitializationException`. Cách đúng: **không trả entity ra API**, mà chuyển sang DTO.

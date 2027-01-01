@@ -1,10 +1,10 @@
 ---
 title: "Logging"
 description: Vì sao không dùng System.out, SLF4J và Logback, các mức log, phân cấp logger, log có tham số, ghi log exception, MDC để lần theo request, những gì không được ghi vào log.
-tags: [tools, logging, spring, interview]
+tags: [tools, logging, spring]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tại sao không dùng `System.out.println` để log?
 - SLF4J, Logback, Log4j2 khác nhau thế nào?
@@ -111,7 +111,7 @@ Hàng nghìn request chạy song song, log của chúng xen lẫn nhau. **MDC** 
 - Phải **xóa MDC** khi request kết thúc, vì thread của Tomcat được dùng lại cho request khác.
 - MDC **không tự đi theo** sang thread khác (`@Async`, `CompletableFuture`, thread pool). Phải tự sao chép, hoặc dùng `TaskDecorator`.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Ghép chuỗi trong log**: `log.debug("user " + user)` luôn tạo chuỗi kể cả khi `DEBUG` đang tắt. Dùng `{}`. Nhưng `{}` chỉ trì hoãn việc **ghép chuỗi**, các **tham số vẫn được tính**: `log.debug("{}", expensive())` vẫn gọi `expensive()`. Dùng `if (log.isDebugEnabled())` hoặc API `atDebug()` của SLF4J 2.
 - **Log exception sai cách**: `log.error("Lỗi: " + e.getMessage())` làm mất stack trace. Truyền chính `e` làm tham số **cuối cùng**: `log.error("Lỗi khi tạo đơn {}", orderId, e)`.
 - **Log rồi ném lại** làm một lỗi bị in nhiều lần. Chỉ log ở nơi xử lý lỗi (xem bài [Best practices](../04-exception/03-best-practices.md)).

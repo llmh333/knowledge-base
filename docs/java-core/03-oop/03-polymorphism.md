@@ -2,10 +2,10 @@
 title: Tính đa hình (Polymorphism)
 sidebar_label: Đa hình
 description: Đa hình lúc biên dịch và lúc chạy, dynamic dispatch, lập trình theo interface, thay if/else bằng đa hình.
-tags: [oop, interview]
+tags: [oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Đa hình là gì? Có mấy loại?
 - JVM làm sao biết phải gọi method của class nào lúc chạy?
@@ -99,7 +99,7 @@ List<String> names = new ArrayList<>();       // khai báo bằng interface
 
 Bạn inject `PaymentService` (interface), còn Spring quyết định đưa vào class cài đặt nào. Đổi cài đặt (ví dụ dùng bản giả lập khi test) mà không phải sửa code dùng nó. Ngay cả `@Transactional` cũng chạy được nhờ đa hình: Spring đưa cho bạn một **proxy** có cùng kiểu với bean thật, proxy mở transaction rồi mới gọi tới bean thật.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Field và method static không có đa hình**: chúng được chọn theo kiểu khai báo của biến, không theo object thật.
 - **Overload với `null`**: gọi `describe(null)` khi có cả `describe(Object)` và `describe(String)` sẽ chọn bản **cụ thể nhất** (`String`). Nếu có hai bản cụ thể ngang nhau, ví dụ `String` và `Integer`, trình biên dịch báo lỗi mơ hồ (ambiguous).
 :::

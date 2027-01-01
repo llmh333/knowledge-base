@@ -2,10 +2,10 @@
 title: Xử lý exception trong dự án thực tế
 sidebar_label: Xử lý exception thực tế
 description: Wrapping giữ cause, bổ sung ngữ cảnh, validate sớm, ném exception hay trả về lỗi, log ở đâu, global exception handler, những anti-pattern cần tránh.
-tags: [exception, interview]
+tags: [exception]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Bạn xử lý exception trong dự án Spring như thế nào?
 - Exception nên được log ở đâu? Có nên log rồi ném lại không?

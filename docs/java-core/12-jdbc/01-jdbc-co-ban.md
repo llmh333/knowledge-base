@@ -2,10 +2,10 @@
 title: "JDBC: Connection, Statement, ResultSet"
 sidebar_label: JDBC cơ bản
 description: Kiến trúc JDBC và driver, mở Connection, Statement với executeQuery và executeUpdate, duyệt ResultSet, bẫy wasNull, đóng tài nguyên, connection pool và HikariCP, JDBC nằm ở đâu so với JdbcTemplate và JPA.
-tags: [jdbc, database, interview]
+tags: [jdbc, database]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - JDBC là gì? Các thành phần chính?
 - Tại sao cần connection pool?
@@ -125,7 +125,7 @@ public class JdbcBasicsDemo {
 - Mặc định, `ResultSet` chỉ đi **tiến** (`TYPE_FORWARD_ONLY`) và **chỉ đọc** (`CONCUR_READ_ONLY`). Có thể tạo loại cuộn được hoặc sửa được, nhưng hiếm khi cần.
 - Driver có thể đọc kết quả **theo từng đợt** (`setFetchSize`) thay vì nạp tất cả vào bộ nhớ, quan trọng khi truy vấn hàng triệu dòng.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **`getInt`, `getLong`, `getDouble` trả về `0` khi giá trị là `NULL`.** Không phân biệt được "0" với "không có giá trị". Gọi `rs.wasNull()` ngay sau đó, hoặc dùng `rs.getObject("stock", Integer.class)` để nhận `null`.
 - **Cột đánh số từ 1**, không phải từ 0.
 - **Quên đóng `Connection`** là lỗi nghiêm trọng: số kết nối của database có giới hạn, và pool sẽ cạn ("Connection is not available, request timed out"). Luôn dùng try-with-resources. Đóng `Connection` cũng đóng các `Statement` và `ResultSet` của nó, nhưng nên đóng sớm từng cái khi dùng xong.

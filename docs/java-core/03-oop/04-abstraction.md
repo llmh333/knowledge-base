@@ -2,10 +2,10 @@
 title: Tính trừu tượng (Abstraction)
 sidebar_label: Trừu tượng
 description: Trừu tượng là chỉ cho thấy cái cần thiết. Abstract class, interface, Template Method pattern.
-tags: [oop, interview]
+tags: [oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Tính trừu tượng là gì? Khác đóng gói thế nào?
 - Java hiện thực tính trừu tượng bằng những cách nào?
@@ -99,7 +99,7 @@ Hai khái niệm này rất hay bị nhầm lẫn:
 
 ## Bẫy thường gặp
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Abstract class có constructor không?** Có. Không gọi trực tiếp bằng `new` được, nhưng lớp con gọi nó qua `super(...)`.
 - **Abstract class có thể không có method trừu tượng nào không?** Có. Đánh dấu `abstract` chỉ để ngăn tạo object trực tiếp.
 - **Method `abstract` có thể là `private`, `static` hay `final` không?** Không. Ba loại này đều không thể bị override, mà method trừu tượng thì bắt buộc phải được lớp con override.

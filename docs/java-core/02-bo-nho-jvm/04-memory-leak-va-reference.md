@@ -2,10 +2,10 @@
 title: Memory leak, các loại reference và OutOfMemoryError
 sidebar_label: Memory leak và reference
 description: Rò rỉ bộ nhớ trong Java là gì, các nguyên nhân phổ biến, strong, soft, weak, phantom reference, các loại OutOfMemoryError và cách điều tra bằng heap dump.
-tags: [jvm, memory, interview]
+tags: [jvm, memory]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Java có GC thì còn memory leak không? Cho ví dụ.
 - Strong, soft, weak, phantom reference khác nhau thế nào? Dùng khi nào?
@@ -71,7 +71,7 @@ Heap tối đa 32 MB nhưng chỉ giữ được khoảng 14 MB mảng. Một ph
 | **Key thay đổi được trong `HashMap`/`HashSet`** | `hashCode` đổi sau khi đưa vào, không tìm lại hay xóa được entry nữa (xem bài [equals và hashCode](../06-collections/06-equals-hashcode.md)) | Dùng key bất biến |
 | **Rò rỉ class loader** | Một object của web app cũ còn bị giữ, cả class loader và mọi class của nó không được dỡ (xem bài [Class loading](../11-reflection/03-class-loading.md)) | Dọn thread, driver, `ThreadLocal` khi dừng ứng dụng |
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Rò rỉ trong Java là chuyện logic**, không phải quên `free()` như C/C++. Câu trả lời tốt là "GC không bao giờ thu hồi object còn tham chiếu được, nên cái nguy hiểm là tham chiếu bị quên".
 - **Cache chính là rò rỉ có kiểm soát**: nó cố ý giữ object. Cache không có giới hạn thì thành rò rỉ thật.
 - **Heap đầy chưa chắc là rò rỉ.** Có thể heap đơn giản là nhỏ so với tải. Phân biệt bằng cách nhìn mức heap **sau GC** theo thời gian: dốc lên liên tục là rò rỉ, đi ngang là chỉ cần heap lớn hơn.

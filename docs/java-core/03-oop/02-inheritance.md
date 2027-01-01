@@ -2,10 +2,10 @@
 title: Tính kế thừa (Inheritance)
 sidebar_label: Kế thừa
 description: Quan hệ is-a, những gì được kế thừa, đơn kế thừa, upcasting và downcasting, override, super, composition over inheritance.
-tags: [oop, interview]
+tags: [oop]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Kế thừa là gì? Lớp con kế thừa những gì từ lớp cha?
 - Tại sao Java không hỗ trợ đa kế thừa class?

@@ -1,10 +1,10 @@
 ---
 title: Stream API
 description: Pipeline nguồn, thao tác trung gian và thao tác kết thúc, tính lười, map và flatMap, collect với groupingBy và toMap, reduce, Optional, primitive stream, parallel stream và những bẫy hay gặp.
-tags: [functional, stream, interview]
+tags: [functional, stream]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Stream khác Collection thế nào?
 - Thao tác trung gian (intermediate) và thao tác kết thúc (terminal) khác nhau thế nào? "Stream lười" nghĩa là gì?
@@ -187,7 +187,7 @@ Trong ứng dụng web backend, gần như **không nên** dùng parallel stream
 
 ## Bẫy thường gặp
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Stream chỉ dùng được một lần**: dùng lại sẽ ném `IllegalStateException`.
 - **Không có thao tác kết thúc thì không có gì chạy**: viết `list.stream().map(...).peek(System.out::println)` mà không có `toList()` hay tương tự thì không in ra gì cả.
 - **Không sửa nguồn dữ liệu trong lúc stream đang chạy**, và hạn chế side effect trong `map`/`filter`. `peek` chỉ nên dùng để debug.

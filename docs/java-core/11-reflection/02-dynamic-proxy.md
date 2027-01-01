@@ -1,10 +1,10 @@
 ---
 title: "Dynamic proxy"
 description: Proxy pattern, tạo dynamic proxy với Proxy.newProxyInstance và InvocationHandler, tự viết @Transactional tối giản, JDK proxy và CGLIB, bẫy self-invocation của Spring @Transactional.
-tags: [reflection, spring, interview]
+tags: [reflection, spring]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Dynamic proxy là gì? Spring dùng nó ở đâu?
 - JDK dynamic proxy và CGLIB proxy khác nhau thế nào?
@@ -153,7 +153,7 @@ JDK dynamic proxy chỉ tạo được proxy cho **interface**. Muốn proxy m�
 - Spring Data JPA: bạn chỉ viết **interface** `UserRepository extends JpaRepository`, và Spring tạo một JDK dynamic proxy cài đặt interface đó.
 - Hibernate: lazy loading dùng proxy của entity, chỉ truy vấn database khi bạn thật sự truy cập dữ liệu.
 
-:::caution[Bẫy phỏng vấn: self-invocation]
+:::caution[Bẫy thường gặp: self-invocation]
 Vì `@Transactional` hoạt động **nhờ proxy**, mọi cách gọi không đi qua proxy đều **mất transaction**:
 
 1. **Gọi method trong cùng class** (`this.placeOrder()`): đi thẳng vào object thật, như trường hợp 4 ở trên. Đây là lỗi kinh điển.

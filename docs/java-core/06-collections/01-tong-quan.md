@@ -2,10 +2,10 @@
 title: Tổng quan Collections Framework
 sidebar_label: Tổng quan
 description: Sơ đồ các interface, chọn collection nào, độ phức tạp, Iterable và Iterator, fail-fast và fail-safe, collection immutable và unmodifiable view.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Collections Framework gồm những interface chính nào? `Map` có phải là `Collection` không?
 - Fail-fast và fail-safe iterator khác nhau thế nào?

@@ -1,10 +1,10 @@
 ---
 title: "Class loading"
 description: Ba bước nạp class (loading, linking, initialization), khi nào class được khởi tạo, phân cấp class loader và cơ chế ủy quyền cho cha, danh tính của class gồm tên và class loader, Class.forName và loadClass, nạp lại class và rò rỉ Metaspace.
-tags: [reflection, jvm, interview]
+tags: [reflection, jvm]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Class được nạp vào JVM như thế nào?
 - Có những class loader nào? Cơ chế parent delegation là gì? Tại sao cần nó?
@@ -135,7 +135,7 @@ Một class đã nạp **không thể nạp lại** bởi cùng một loader. Mu
 - **Spring Boot DevTools** dùng hai loader: một cho thư viện (không đổi), một cho code của bạn. Khi code thay đổi, chỉ loader thứ hai bị bỏ đi và tạo lại, nên khởi động lại nhanh hơn.
 - **Rò rỉ class loader**: trong Tomcat, mỗi lần deploy lại web app là tạo loader mới. Nếu còn một tham chiếu tới object của web app cũ (một thread chưa dừng, một `ThreadLocal` chưa xóa, một driver JDBC chưa hủy đăng ký), cả loader cũ cùng mọi class của nó không được giải phóng. Sau vài lần deploy sẽ gặp `OutOfMemoryError: Metaspace`.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - `ClassNotFoundException` (checked) xảy ra khi bạn **chủ động** nạp class theo tên (`Class.forName`) mà không tìm thấy. `NoClassDefFoundError` (Error) xảy ra khi class **có lúc biên dịch nhưng thiếu lúc chạy** (thiếu JAR trong classpath), hoặc khi khối static của class đó từng ném exception.
 - Exception trong khối `static` làm class **không bao giờ dùng được nữa**: lần đầu ném `ExceptionInInitializerError`, các lần sau ném `NoClassDefFoundError`.
 :::

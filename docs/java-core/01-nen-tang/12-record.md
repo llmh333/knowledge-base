@@ -1,10 +1,10 @@
 ---
 title: Record
 description: Record (Java 16+) là data class immutable, những gì trình biên dịch sinh ra, compact constructor, giới hạn và khi nào dùng.
-tags: [java-core, interview]
+tags: [java-core]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Record là gì? Trình biên dịch tự sinh ra những gì?
 - Record có immutable thật sự không?

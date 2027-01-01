@@ -2,10 +2,10 @@
 title: "Set: HashSet, LinkedHashSet, TreeSet"
 sidebar_label: Set
 description: HashSet thực chất là HashMap, LinkedHashSet giữ thứ tự, TreeSet và NavigableSet, bẫy phần tử bị sửa sau khi thêm, TreeSet dùng compareTo thay cho equals.
-tags: [collections, interview]
+tags: [collections]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `HashSet` làm sao biết một phần tử đã tồn tại?
 - `HashSet`, `LinkedHashSet`, `TreeSet` khác nhau thế nào?
@@ -99,7 +99,7 @@ public class SetDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Không sửa field tham gia `hashCode`/`equals` của object khi nó đang nằm trong `HashSet` hoặc làm key của `HashMap`.** Phần tử sẽ bị "lạc" ở bucket cũ: `contains` trả về `false`, `remove` không xóa được, gây rò rỉ bộ nhớ. Tốt nhất dùng object immutable (như `String`, `record`) làm phần tử của set và key của map.
 - **`TreeSet` coi hai phần tử là trùng khi `compareTo` trả về 0**, kể cả khi `equals` trả về `false`. Nếu `compareTo` không nhất quán với `equals` (ví dụ `BigDecimal`, hoặc Comparator chỉ so sánh theo một field), `TreeSet` sẽ âm thầm bỏ bớt phần tử.
 :::

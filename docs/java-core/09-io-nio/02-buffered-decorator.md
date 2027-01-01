@@ -2,10 +2,10 @@
 title: "Buffered stream và Decorator pattern"
 sidebar_label: Buffered và Decorator
 description: Vì sao buffered stream nhanh hơn, BufferedReader đọc từng dòng, flush, cách các stream lồng vào nhau theo Decorator pattern, xử lý exception khi làm việc với IO.
-tags: [io, design-pattern, interview]
+tags: [io, design-pattern]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `BufferedInputStream` giúp gì? Tại sao nó nhanh hơn?
 - Java IO áp dụng design pattern nào? Giải thích.

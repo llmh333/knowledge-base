@@ -1,10 +1,10 @@
 ---
 title: Functional composition
 description: Ghép các hàm nhỏ thành hàm lớn, Predicate and/or/negate, Function andThen và compose, gộp danh sách quy tắc bằng reduce.
-tags: [functional, interview]
+tags: [functional]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Functional composition là gì?
 - `Function.andThen` và `Function.compose` khác nhau thế nào?

@@ -2,10 +2,10 @@
 title: "Race condition và thread safety"
 sidebar_label: Race condition
 description: Hai dạng race condition read-modify-write và check-then-act, critical section, khi nào code là thread-safe, quy tắc thread control escape, immutable object.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Race condition là gì? Cho ví dụ.
 - `count++` có thread-safe không? Tại sao?

@@ -1,10 +1,10 @@
 ---
 title: "ThreadLocal"
 description: Mỗi thread một bản sao riêng của biến, cách ThreadLocal lưu dữ liệu bên trong, rò rỉ dữ liệu và bộ nhớ khi dùng với thread pool, ứng dụng trong Spring, ScopedValue.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - `ThreadLocal` là gì? Dùng trong trường hợp nào?
 - Dùng `ThreadLocal` với thread pool có vấn đề gì?
@@ -63,7 +63,7 @@ public class ThreadLocalDemo {
 }
 ```
 
-:::caution[Bẫy phỏng vấn: ThreadLocal với thread pool]
+:::caution[Bẫy thường gặp: ThreadLocal với thread pool]
 Thread trong pool **không bao giờ chết**, mà được dùng lại cho request tiếp theo. Nếu không gọi `remove()`:
 - **Rò rỉ dữ liệu**: request sau (có thể của người dùng khác) đọc phải thông tin của request trước. Với dữ liệu xác thực, đây là lỗi bảo mật nghiêm trọng.
 - **Rò rỉ bộ nhớ**: value bị thread giữ lại mãi. Key trong `ThreadLocalMap` là weak reference, nhưng **value là strong reference**, nên không được giải phóng khi thread còn sống.

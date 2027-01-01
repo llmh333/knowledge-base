@@ -2,10 +2,10 @@
 title: "Java Memory Model và happens-before"
 sidebar_label: Java Memory Model
 description: Stack và heap theo từng thread, CPU cache và vấn đề visibility, sắp xếp lại lệnh (instruction reordering), quan hệ happens-before.
-tags: [concurrency, interview]
+tags: [concurrency]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Java Memory Model (JMM) là gì?
 - Visibility problem là gì? Tại sao một thread có thể không thấy giá trị thread khác vừa ghi?

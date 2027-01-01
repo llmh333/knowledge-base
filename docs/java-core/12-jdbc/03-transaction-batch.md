@@ -2,10 +2,10 @@
 title: "Transaction và batch update"
 sidebar_label: Transaction và batch
 description: ACID, autocommit, commit và rollback bằng JDBC, các mức cô lập và hiện tượng dirty read, non-repeatable read, phantom read, @Transactional của Spring làm gì bên dưới, batch update.
-tags: [jdbc, database, transaction, interview]
+tags: [jdbc, database, transaction]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - Transaction là gì? ACID là gì?
 - Viết code chuyển tiền giữa hai tài khoản bằng JDBC, đảm bảo không mất tiền khi có lỗi.
@@ -183,7 +183,7 @@ Isolation level **không** thay thế cho khóa khi cần "đọc rồi sửa" a
 3. Method chạy xong thì `commit()`. Nếu ném exception thì `rollback()`.
 4. Trả connection về pool.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **Mặc định, Spring chỉ rollback với `RuntimeException` và `Error`**, không rollback với checked exception (như `IOException`, hay exception nghiệp vụ kế thừa `Exception`). Dùng `@Transactional(rollbackFor = Exception.class)` nếu cần.
 - **Bắt exception rồi không ném lại** bên trong method `@Transactional` thì Spring không biết có lỗi và vẫn commit.
 - **Transaction giữ connection suốt thời gian chạy.** Gọi API bên ngoài hay xử lý lâu bên trong `@Transactional` sẽ chiếm connection, dễ làm cạn pool. Giữ transaction ngắn.

@@ -2,10 +2,10 @@
 title: Bố cục bộ nhớ của JVM
 sidebar_label: Bố cục bộ nhớ JVM
 description: Các vùng nhớ của JVM (stack, heap, metaspace, code cache, direct memory), cái gì nằm ở đâu, kích thước một object và các tham số -Xms, -Xmx, -Xss.
-tags: [jvm, memory, interview]
+tags: [jvm, memory]
 ---
 
-## Câu hỏi phỏng vấn thường gặp
+## Câu hỏi tự hỏi
 
 - JVM chia bộ nhớ thành những vùng nào? Vùng nào dùng chung giữa các thread, vùng nào riêng?
 - Stack và heap khác nhau thế nào? Biến `static` và string literal nằm ở đâu?
@@ -82,14 +82,14 @@ public class WhereDoesItLive {
 
 Quy tắc ngắn gọn: **biến cục bộ ở stack, mọi object ở heap, thông tin về class ở metaspace**. Biến tham chiếu cục bộ ở stack, còn field tham chiếu nằm trong object nên ở heap.
 
-:::caution[Bẫy phỏng vấn]
+:::caution[Bẫy thường gặp]
 - **"Biến static nằm ở metaspace/PermGen"** là câu trả lời đã cũ. Từ Java 7, biến `static` nằm trên **heap**. Metaspace chỉ giữ *thông tin về class*.
 - **"Object nằm trên heap, tham chiếu nằm trên stack"** chỉ đúng với biến cục bộ. Field kiểu tham chiếu nằm trong object nên ở heap cùng object đó.
 - **Mảng `int[]` cũng là object**, nên luôn nằm trên heap, dù phần tử là kiểu nguyên thủy.
 :::
 
 :::note[Góc senior: mô hình này là khái niệm, không phải luật tuyệt đối]
-JIT có kỹ thuật **escape analysis**: nếu chứng minh được một object không "thoát" khỏi method, nó có thể không cấp phát trên heap mà tách thành các biến thường (scalar replacement). Vì vậy `new` không phải lúc nào cũng tốn một lần cấp phát heap. Bạn không điều khiển được việc này, nên khi trả lời phỏng vấn cứ dùng mô hình "object ở heap".
+JIT có kỹ thuật **escape analysis**: nếu chứng minh được một object không "thoát" khỏi method, nó có thể không cấp phát trên heap mà tách thành các biến thường (scalar replacement). Vì vậy `new` không phải lúc nào cũng tốn một lần cấp phát heap. Bạn không điều khiển được việc này, nên khi giải thích cứ dùng mô hình "object ở heap".
 :::
 
 ## Heap
