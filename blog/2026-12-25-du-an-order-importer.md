@@ -36,7 +36,7 @@ flowchart LR
 | [Exception](/docs/java-core/exception/best-practices) | Hệ thống exception unchecked, bọc lỗi kỹ thuật và giữ `cause` |
 | [Generics](/docs/java-core/generics/generic-class-method) | `Repository<T, ID>`, method generic `requireValid` |
 | [Collections](/docs/java-core/collections/map) | `EnumMap`, `TreeMap`, `List.copyOf`, `computeIfAbsent` |
-| [Functional & Stream](/docs/java-core/functional/stream-api) | `groupingBy`, `summingLong`, `Comparator` |
+| [Functional & Stream](/docs/java-core/functional/stream-api) | `groupingBy`, `reducing` với `BigDecimal`, `Comparator` |
 | [Concurrency](/docs/java-core/concurrency/executor-service) | Virtual thread, `invokeAll`, `ConcurrentHashMap` |
 | [IO & NIO](/docs/java-core/io-nio/path-files) | `Path`, `Files`, `DirectoryStream` với glob |
 | [Date & Time](/docs/java-core/date-time/java-time-api) | `Instant` để lưu, `ZoneId` để báo cáo, `Clock` để test |
@@ -108,25 +108,40 @@ Bốn thư viện: Jackson đọc và ghi JSON (thêm module `jsr310` cho `java.
 
 ## Bước 2: Mô hình dữ liệu bằng record và enum
 
-Đơn hàng chỉ chứa dữ liệu, không thay đổi sau khi tạo, nên dùng **record**. Tiền dùng `long` (đơn vị đồng), **không dùng `double`** vì số thực không chính xác tuyệt đối.
+Đơn hàng chỉ chứa dữ liệu, không thay đổi sau khi tạo, nên dùng **record**. Tiền dùng **`BigDecimal`**, **không dùng `double`** vì số thực nhị phân không biểu diễn chính xác được số thập phân (`0.1 + 0.2` ra `0.30000000000000004`). Vài quy tắc khi dùng `BigDecimal`:
+
+- **Tạo từ chuỗi hoặc số nguyên**: `new BigDecimal("0.02")`. Viết `new BigDecimal(0.02)` thì đã mang sẵn sai số của `double`.
+- **So sánh bằng `compareTo`**, không dùng `equals`: `equals` so cả độ chia (scale), nên `2.0` và `2.00` là khác nhau.
+- **Phép nhân và chia làm thay đổi scale**, nên phải làm tròn rõ ràng bằng `setScale(n, RoundingMode...)`. Riêng phép chia không chia hết mà không chỉ định cách làm tròn sẽ ném `ArithmeticException`.
+- Tiền đồng Việt Nam không có đơn vị nhỏ hơn 1 đồng nên ta dùng scale 0. Với đô la (có cent) thì dùng scale 2.
 
 Mỗi hình thức thanh toán có cách tính phí riêng. Thay vì viết `switch` ở nơi tính phí, mỗi hằng số enum tự cài đặt method `fee`: đây là **đa hình**. Thêm hình thức mới thì trình biên dịch bắt cài đặt luôn `fee`, không thể quên.
 
 ```java title="src/main/java/com/example/orders/domain/PaymentMethod.java"
 package com.example.orders.domain;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 public enum PaymentMethod {
     COD {               // thu hộ: 1%, tối thiểu 10.000đ
-        @Override public long fee(long amount) { return Math.max(10_000, amount / 100); }
+        @Override public BigDecimal fee(BigDecimal amount) {
+            return percent(amount, "0.01").max(BigDecimal.valueOf(10_000));
+        }
     },
     CARD {              // cổng thanh toán thẻ: 2%
-        @Override public long fee(long amount) { return amount * 2 / 100; }
+        @Override public BigDecimal fee(BigDecimal amount) { return percent(amount, "0.02"); }
     },
     BANK_TRANSFER {     // chuyển khoản: miễn phí
-        @Override public long fee(long amount) { return 0; }
+        @Override public BigDecimal fee(BigDecimal amount) { return BigDecimal.ZERO; }
     };
 
-    public abstract long fee(long amount);
+    public abstract BigDecimal fee(BigDecimal amount);
+
+    // Nhân theo tỷ lệ rồi làm tròn về đồng: luôn chỉ rõ cách làm tròn
+    private static BigDecimal percent(BigDecimal amount, String rate) {
+        return amount.multiply(new BigDecimal(rate)).setScale(0, RoundingMode.HALF_UP);
+    }
 }
 ```
 
@@ -135,13 +150,14 @@ package com.example.orders.domain;
 
 import com.example.orders.validation.Positive;
 import com.example.orders.validation.Required;
+import java.math.BigDecimal;
 
 public record OrderItem(
         @Required String sku,
         @Positive int quantity,
-        @Positive long unitPrice) {
+        @Positive BigDecimal unitPrice) {
 
-    public long subtotal() { return quantity * unitPrice; }
+    public BigDecimal subtotal() { return unitPrice.multiply(BigDecimal.valueOf(quantity)); }
 }
 ```
 
@@ -150,6 +166,7 @@ package com.example.orders.domain;
 
 import com.example.orders.validation.Regex;
 import com.example.orders.validation.Required;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -168,9 +185,14 @@ public record Order(
         items = items == null ? List.of() : List.copyOf(items);
     }
 
-    public long subtotal() { return items.stream().mapToLong(OrderItem::subtotal).sum(); }
+    public BigDecimal subtotal() {
+        return items.stream().map(OrderItem::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
-    public long total() { return subtotal() + payment.fee(subtotal()); }
+    public BigDecimal total() {
+        BigDecimal subtotal = subtotal();
+        return subtotal.add(payment.fee(subtotal));
+    }
 
     public Order withItems(List<OrderItem> newItems) {      // object bất biến: "sửa" là tạo bản mới
         return new Order(id, customerEmail, customerPhone, createdAt, payment, newItems);
@@ -274,6 +296,7 @@ package com.example.orders.validation;
 import com.example.orders.exception.ValidationException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -315,7 +338,7 @@ public final class Validator {
                     && !PATTERNS.computeIfAbsent(regex.value(), Pattern::compile).matcher(value.toString()).matches()) {
                 errors.add(name + ": " + regex.message());
             }
-            if (field.isAnnotationPresent(Positive.class) && value instanceof Number n && n.longValue() <= 0) {
+            if (field.isAnnotationPresent(Positive.class) && value instanceof Number n && !isPositive(n)) {
                 errors.add(name + ": phải lớn hơn 0");
             }
             if (value instanceof List<?> list) {
@@ -336,6 +359,11 @@ public final class Validator {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Không đọc được field " + field.getName(), e);
         }
+    }
+
+    // Không dùng longValue(): 0.5 bị cắt thành 0 nên sẽ bị coi nhầm là không dương
+    private static boolean isPositive(Number n) {
+        return n instanceof BigDecimal b ? b.signum() > 0 : n.longValue() > 0;
     }
 
     private static boolean isEmpty(Object value) {
@@ -465,6 +493,7 @@ import com.example.orders.domain.Order;
 import com.example.orders.domain.OrderItem;
 import com.example.orders.domain.PaymentMethod;
 import com.example.orders.exception.DataAccessException;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -510,7 +539,7 @@ public class JdbcOrderRepository implements Repository<Order, String> {
                         order_id   VARCHAR(50) NOT NULL REFERENCES orders(id),
                         sku        VARCHAR(50) NOT NULL,
                         quantity   INT NOT NULL CHECK (quantity BETWEEN 1 AND 100),
-                        unit_price BIGINT NOT NULL
+                        unit_price DECIMAL(19, 0) NOT NULL
                     )""");
         } catch (SQLException e) {
             throw new DataAccessException("Không tạo được bảng", e);
@@ -534,7 +563,7 @@ public class JdbcOrderRepository implements Repository<Order, String> {
                     line.setString(1, order.id());
                     line.setString(2, item.sku());
                     line.setInt(3, item.quantity());
-                    line.setLong(4, item.unitPrice());
+                    line.setBigDecimal(4, item.unitPrice());
                     line.addBatch();
                 }
                 line.executeBatch();
@@ -576,7 +605,7 @@ public class JdbcOrderRepository implements Repository<Order, String> {
                                 List.of()));
                     }
                     items.computeIfAbsent(id, k -> new ArrayList<>())
-                            .add(new OrderItem(rs.getString("sku"), rs.getInt("quantity"), rs.getLong("unit_price")));
+                            .add(new OrderItem(rs.getString("sku"), rs.getInt("quantity"), rs.getBigDecimal("unit_price")));
                 }
             }
         } catch (SQLException e) {
@@ -686,6 +715,7 @@ package com.example.orders.report;
 
 import com.example.orders.domain.Order;
 import com.example.orders.domain.PaymentMethod;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -700,11 +730,11 @@ import java.util.stream.Collectors;
 public class ReportService {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
-    public record CustomerRevenue(String email, long revenue) { }
+    public record CustomerRevenue(String email, BigDecimal revenue) { }
 
     public record Report(LocalDate generatedOn,
-                         long revenueLast7Days,
-                         Map<LocalDate, Long> revenueByDay,
+                         BigDecimal revenueLast7Days,
+                         Map<LocalDate, BigDecimal> revenueByDay,
                          List<CustomerRevenue> topCustomers,
                          Map<PaymentMethod, Long> ordersByPayment) { }
 
@@ -715,16 +745,17 @@ public class ReportService {
     public Report build(List<Order> orders) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), VN);
 
-        Map<LocalDate, Long> revenueByDay = orders.stream().collect(Collectors.groupingBy(
+        Map<LocalDate, BigDecimal> revenueByDay = orders.stream().collect(Collectors.groupingBy(
                 o -> LocalDate.ofInstant(o.createdAt(), VN),     // ngày theo giờ Việt Nam, không phải UTC
                 TreeMap::new,                                    // TreeMap: ngày tự sắp xếp tăng dần
-                Collectors.summingLong(Order::total)));
+                Collectors.reducing(BigDecimal.ZERO, Order::total, BigDecimal::add)));
 
         List<CustomerRevenue> topCustomers = orders.stream()
-                .collect(Collectors.groupingBy(Order::customerEmail, Collectors.summingLong(Order::total)))
+                .collect(Collectors.groupingBy(Order::customerEmail,
+                        Collectors.reducing(BigDecimal.ZERO, Order::total, BigDecimal::add)))
                 .entrySet().stream()
                 .map(e -> new CustomerRevenue(e.getKey(), e.getValue()))
-                .sorted(Comparator.comparingLong(CustomerRevenue::revenue).reversed())
+                .sorted(Comparator.comparing(CustomerRevenue::revenue).reversed())   // BigDecimal là Comparable
                 .limit(3)
                 .toList();
 
@@ -734,10 +765,10 @@ public class ReportService {
                 Collectors.counting()));
 
         Instant from = today.minusDays(6).atStartOfDay(VN).toInstant();
-        long revenueLast7Days = orders.stream()
+        BigDecimal revenueLast7Days = orders.stream()
                 .filter(o -> !o.createdAt().isBefore(from))
-                .mapToLong(Order::total)                         // LongStream: không boxing từng phần tử
-                .sum();
+                .map(Order::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);       // BigDecimal không có sum(): dùng reduce
 
         return new Report(today, revenueLast7Days, revenueByDay, topCustomers, ordersByPayment);
     }
