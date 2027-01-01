@@ -146,6 +146,142 @@ Generics chỉ làm việc với kiểu tham chiếu. Sau type erasure, `List<T>
 Mỗi lần `total += i` sẽ unboxing, cộng, rồi boxing lại thành một object `Long` mới, tức là tạo ra khoảng 1 triệu object rác. Đổi `Long total` thành `long total` là hết.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Chú ý kiểu của từng biểu thức.
+
+```java title="CastPredict.java"
+public class CastPredict {
+    public static void main(String[] args) {
+        System.out.println((byte) 200);           // (1)
+        System.out.println((int) -3.99);          // (2)
+        System.out.println('a' + 1);              // (3)
+        System.out.println((char) ('a' + 1));     // (4)
+        System.out.println((int) 3e10);           // (5)
+        short s = 10;
+        s += 5;
+        System.out.println(s);                    // (6)
+        Long big = 10L;
+        System.out.println(big.equals(10));       // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+-56
+-3
+98
+b
+2147483647
+15
+false
+```
+
+- (1) `byte` chỉ chứa từ -128 đến 127. 200 bị cắt còn 8 bit thấp: 200 - 256 = -56.
+- (2) Ép sang `int` cắt phần thập phân về phía 0, không làm tròn.
+- (3) `char` cộng `int` ra `int`. (4) Ép lại thì mới thành ký tự.
+- (5) Số thực quá lớn được đưa về `Integer.MAX_VALUE`, khác với số nguyên bị cắt bit ở (1).
+- (6) `s += 5` có ép kiểu ngầm. Viết `s = s + 5` thì lỗi biên dịch.
+- (7) `10` được boxing thành `Integer`. `Long.equals` trả về `false` với mọi object không phải `Long`.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình tính tổng điểm thưởng bị lỗi khi gặp khách chưa có điểm. Hãy sửa để khách đó tính là 0 điểm.
+
+```java title="BonusPoints.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class BonusPoints {
+    public static void main(String[] args) {
+        Map<String, Integer> points = new HashMap<>();
+        points.put("an", 50);
+        points.put("binh", null);          // có tài khoản nhưng chưa có điểm
+
+        int total = 0;
+        for (String user : new String[]{"an", "binh", "chi"}) {
+            int p = points.get(user);
+            total += p;
+        }
+        System.out.println("Tổng điểm: " + total);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`int p = points.get(user)` unboxing một `Integer` null nên ném `NullPointerException`. Giữ kết quả ở kiểu `Integer` để kiểm tra null trước.
+
+`getOrDefault(user, 0)` chỉ cứu được `chi`. Với `binh`, key có tồn tại và value là `null`, nên method này vẫn trả về `null`.
+
+```java
+Integer p = points.get(user);
+total += p == null ? 0 : p;
+```
+</details>
+
+### 3. Tự viết
+
+Ép `(int)` cắt số âm thầm khi tràn. Viết `safeToInt` ném `ArithmeticException` nếu giá trị không vừa `int`, không dùng `Math.toIntExact`.
+
+```java title="SafeCast.java"
+public class SafeCast {
+    static int safeToInt(long value) {
+        return (int) value;    // TODO
+    }
+
+    static boolean overflows(long value) {
+        try {
+            safeToInt(value);
+            return false;
+        } catch (ArithmeticException e) {
+            return true;
+        }
+    }
+
+    public static void main(String[] args) {
+        check("số nhỏ", 42, safeToInt(42L));
+        check("đúng biên trên", Integer.MAX_VALUE, safeToInt(2_147_483_647L));
+        check("đúng biên dưới", Integer.MIN_VALUE, safeToInt(-2_147_483_648L));
+        check("vượt biên trên", true, overflows(2_147_483_648L));
+        check("vượt biên dưới", true, overflows(-2_147_483_649L));
+        check("3 tỷ", true, overflows(3_000_000_000L));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Ép sang `int` rồi so với giá trị ban đầu. Nếu có bit bị cắt, hai số sẽ khác nhau.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Khi so sánh `int` với `long`, Java nâng `int` lên `long` nên phép so sánh không mất dữ liệu. Thư viện chuẩn có sẵn `Math.toIntExact` làm đúng việc này.
+
+```java
+int result = (int) value;
+if (result != value) {
+    throw new ArithmeticException("Không vừa int: " + value);
+}
+return result;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Java có 8 kiểu nguyên thủy lưu trực tiếp giá trị, còn lại là kiểu tham chiếu, biến chỉ chứa địa chỉ trỏ tới object trên heap. Mỗi kiểu nguyên thủy có wrapper class, và trình biên dịch tự boxing/unboxing. Phải so sánh wrapper bằng `equals`, vì `Integer` chỉ cache từ -128 đến 127, và unboxing `null` sẽ gây `NullPointerException`.

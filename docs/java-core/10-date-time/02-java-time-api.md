@@ -150,6 +150,159 @@ Singapore là UTC+8, nhanh hơn Việt Nam 1 tiếng, nên server lưu "00:30 ng
 5. `Period` là "2 tháng 5 ngày", và `getDays()` chỉ trả về phần ngày lẻ. Muốn tổng số ngày (64) thì dùng `ChronoUnit.DAYS.between(...)`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="TimePredict.java"
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.Period;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+
+public class TimePredict {
+    public static void main(String[] args) {
+        LocalDate d = LocalDate.of(2026, 1, 31);
+        d.plusYears(1);
+        System.out.println(d);                                                          // (1)
+        System.out.println(d.plusMonths(1).plusMonths(1) + " " + d.plusMonths(2));      // (2)
+        System.out.println(LocalDate.of(2028, 2, 29).plusYears(1));                     // (3)
+        System.out.println(ChronoUnit.MONTHS.between(d, LocalDate.of(2026, 2, 28)));    // (4)
+        Period p = Period.between(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 11));
+        System.out.println(p + " " + p.getDays());                                      // (5)
+        System.out.println(LocalTime.of(23, 30).plusHours(2));                          // (6)
+        System.out.println(Duration.between(LocalTime.of(23, 30), LocalTime.of(1, 30))); // (7)
+        System.out.println(Instant.EPOCH.atZone(ZoneId.of("America/New_York")).toLocalDate()); // (8)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+2026-01-31
+2026-03-28 2026-03-31
+2029-02-28
+0
+P2M10D 10
+01:30
+PT-22H
+1969-12-31
+```
+
+- (1) Object immutable: bỏ kết quả trả về thì không có gì thay đổi.
+- (2) Cộng hai lần 1 tháng khác với cộng một lần 2 tháng, vì lần đầu đã lùi về 28/2.
+- (4) Từ 31/1 tới 28/2 chưa tròn một tháng.
+- (5) `getDays()` chỉ là phần ngày lẻ, không phải tổng số ngày. Muốn tổng thì dùng `ChronoUnit.DAYS.between`.
+- (6), (7) `LocalTime` không biết sang ngày mới. Ca làm qua đêm phải dùng `LocalDateTime`.
+- (8) Cùng một thời điểm, ở New York vẫn còn là ngày hôm trước.
+</details>
+
+### 2. Sửa lỗi
+
+Đơn đặt lúc 1 giờ sáng ngày 2/3 (giờ Việt Nam) bị tính vào doanh thu ngày 1/3.
+
+```java title="RevenueDay.java"
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
+public class RevenueDay {
+    static LocalDate revenueDay(Instant orderedAt) {
+        return orderedAt.atZone(ZoneOffset.UTC).toLocalDate();
+    }
+
+    public static void main(String[] args) {
+        Instant order = Instant.parse("2026-03-01T18:00:00Z");     // 1 giờ sáng 2/3 ở Việt Nam
+        System.out.println("Tính vào ngày " + revenueDay(order) + " (mong đợi 2026-03-02)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Lưu thời điểm bằng `Instant` (UTC) là đúng. Nhưng "ngày" là khái niệm của một nơi cụ thể, nên khi gom theo ngày phải dùng múi giờ của **nghiệp vụ**. Câu SQL như `GROUP BY DATE(created_at)` cũng mắc lỗi này nếu database chạy theo UTC.
+
+```java
+return orderedAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `addWorkingDays` (bỏ qua thứ Bảy, Chủ nhật và ngày lễ) và `nextBilling` (thu tiền hằng tháng vào ngày cố định, tháng thiếu ngày thì lấy ngày cuối tháng).
+
+```java title="Deadlines.java"
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Set;
+
+public class Deadlines {
+    static LocalDate addWorkingDays(LocalDate start, int days, Set<LocalDate> holidays) { return start; }    // TODO
+    /** Ngày thu tiền của tháng kế tiếp sau current. billingDay là ngày đã đăng ký, ví dụ 31. */
+    static LocalDate nextBilling(LocalDate current, int billingDay) { return current; }                       // TODO
+
+    public static void main(String[] args) {
+        LocalDate thursday = LocalDate.of(2026, 4, 23);
+        check("trong tuần", LocalDate.of(2026, 4, 24), addWorkingDays(thursday, 1, Set.of()));
+        check("qua cuối tuần", LocalDate.of(2026, 4, 27), addWorkingDays(thursday, 2, Set.of()));
+        Set<LocalDate> holidays = Set.of(LocalDate.of(2026, 4, 30), LocalDate.of(2026, 5, 1));
+        check("qua ngày lễ 30/4 và 1/5", LocalDate.of(2026, 5, 4), addWorkingDays(LocalDate.of(2026, 4, 29), 1, holidays));
+        check("0 ngày", thursday, addWorkingDays(thursday, 0, Set.of()));
+
+        LocalDate feb = nextBilling(LocalDate.of(2026, 1, 31), 31);
+        check("tháng 2 lấy ngày cuối", LocalDate.of(2026, 2, 28), feb);
+        check("tháng 3 quay lại ngày 31", LocalDate.of(2026, 3, 31), nextBilling(feb, 31));
+        check("sang năm mới", LocalDate.of(2027, 1, 15), nextBilling(LocalDate.of(2026, 12, 15), 15));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `YearMonth` cho biết độ dài của tháng, và `atDay` tạo ra `LocalDate`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Nếu dùng `current.plusMonths(1)` liên tiếp, sau tháng 2 ngày thu tiền sẽ kẹt ở 28 mãi mãi. Phải lưu ngày đã đăng ký, không suy ra từ lần thu trước.
+
+```java
+static LocalDate addWorkingDays(LocalDate start, int days, Set<LocalDate> holidays) {
+    LocalDate date = start;
+    int left = days;
+    while (left > 0) {
+        date = date.plusDays(1);
+        DayOfWeek dow = date.getDayOfWeek();
+        if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !holidays.contains(date)) left--;
+    }
+    return date;
+}
+
+/** Ngày thu tiền của tháng kế tiếp sau current. billingDay là ngày đã đăng ký, ví dụ 31. */
+static LocalDate nextBilling(LocalDate current, int billingDay) {
+    YearMonth next = YearMonth.from(current).plusMonths(1);
+    return next.atDay(Math.min(billingDay, next.lengthOfMonth()));
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `LocalDate`, `LocalTime`, `LocalDateTime` không có múi giờ, nên `LocalDateTime` không phải một thời điểm. `ZonedDateTime` có múi giờ và xử lý giờ mùa hè, `OffsetDateTime` có độ lệch cố định, `Instant` là thời điểm tuyệt đối theo UTC. `Duration` tính theo giây, `Period` tính theo năm, tháng, ngày. Mọi kiểu đều immutable. Lưu thời điểm sự kiện dưới dạng `Instant` UTC và chỉ đổi sang múi giờ của người dùng khi hiển thị. Truyền `Clock` vào để code test được.

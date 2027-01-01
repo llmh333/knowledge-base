@@ -101,6 +101,163 @@ Interface kế thừa được **nhiều** interface khác bằng `extends A, B`
 Là interface có đúng **một** method trừu tượng (có thể có thêm default và static method), ví dụ `Runnable`, `Comparator`. Chỉ interface loại này mới dùng được với lambda. Đây là lý do interface trở nên quan trọng hơn nữa từ Java 8. Chi tiết ở phần 6.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Khi nhiều nơi cùng cung cấp `hello()`, bản nào được dùng?
+
+```java title="WhoWins.java"
+public class WhoWins {
+    interface A { default String hello() { return "A"; } }
+    interface B extends A { default String hello() { return "B"; } }
+    static class Base { public String hello() { return "Base"; } }
+
+    static class First extends Base implements B { }
+    static class Second implements A, B { }
+    static abstract class Empty implements A { public abstract String hello(); }
+    static class Third extends Empty implements B {
+        public String hello() { return "Third + " + B.super.hello(); }
+    }
+
+    public static void main(String[] args) {
+        System.out.println(new First().hello());    // (1)
+        System.out.println(new Second().hello());   // (2)
+        System.out.println(new Third().hello());    // (3)
+        A a = new First();
+        System.out.println(a.hello());              // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Base
+B
+Third + B
+Base
+```
+
+- (1) **Class luôn thắng interface**: method thừa kế từ `Base` được ưu tiên hơn mọi default method.
+- (2) Cùng là interface thì bản **cụ thể hơn** thắng. `B` kế thừa `A` nên dùng bản của `B`, không bị coi là xung đột.
+- (3) `Empty` khai báo lại `hello` là `abstract`, mà class thắng interface, nên `Third` bắt buộc phải tự viết. Vẫn gọi được bản của `B` bằng `B.super`.
+- (4) Kiểu khai báo không ảnh hưởng, object thật là `First`.
+</details>
+
+### 2. Sửa lỗi
+
+Thêm `Auditable` vào `Invoice` thì không biên dịch được. Sửa để `describe()` trả về cả hai thông tin.
+
+```java title="InvoiceConflict.java"
+public class InvoiceConflict {
+    interface Printable { default String describe() { return "in được"; } }
+    interface Auditable { default String describe() { return "có lịch sử"; } }
+
+    static class Invoice implements Printable, Auditable { }
+
+    public static void main(String[] args) {
+        System.out.println(new Invoice().describe());
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Hai interface không liên quan gì nhau nên không bản nào cụ thể hơn. Trình biên dịch không tự chọn mà buộc bạn quyết định. Cú pháp `TenInterface.super.method()` gọi đúng bản của interface đó.
+
+```java
+static class Invoice implements Printable, Auditable {
+    @Override public String describe() {
+        return Printable.super.describe() + ", " + Auditable.super.describe();
+    }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết interface `Notifier`: lớp cài đặt chỉ cần viết `send`. Interface cho sẵn `sendAll` (gửi nhiều người, trả về danh sách người gửi lỗi, không dừng giữa chừng) và `fallbackTo` (gửi lỗi thì chuyển sang kênh khác).
+
+```java title="NotifierDemo.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class NotifierDemo {
+    interface Notifier {
+        void send(String to, String message);
+
+        default List<String> sendAll(List<String> people, String message) {
+            return List.of();    // TODO
+        }
+
+        default Notifier fallbackTo(Notifier other) {
+            return this;         // TODO
+        }
+    }
+
+    public static void main(String[] args) {
+        List<String> sent = new ArrayList<>();
+        Notifier email = (to, m) -> {
+            if (!to.contains("@")) throw new IllegalArgumentException("không phải email");
+            sent.add("email:" + to);
+        };
+        Notifier sms = (to, m) -> sent.add("sms:" + to);
+
+        check("người gửi lỗi", List.of("0912"), email.sendAll(List.of("a@x.com", "0912", "b@x.com"), "hi"));
+        check("vẫn gửi cho người phía sau", List.of("email:a@x.com", "email:b@x.com"), sent);
+        sent.clear();
+        check("có dự phòng thì không ai lỗi", List.of(),
+                email.fallbackTo(sms).sendAll(List.of("a@x.com", "0912"), "hi"));
+        check("đúng kênh", List.of("email:a@x.com", "sms:0912"), sent);
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `fallbackTo` trả về một `Notifier` mới. Vì interface chỉ có một method trừu tượng nên viết được bằng lambda.
+- Trong lambda của default method, `send(...)` gọi tới object hiện tại.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đây là thế mạnh của default method: mỗi kênh chỉ viết một method, nhưng dùng được đủ tính năng.
+
+```java
+default List<String> sendAll(List<String> people, String message) {
+    List<String> failed = new ArrayList<>();
+    for (String p : people) {
+        try {
+            send(p, message);
+        } catch (RuntimeException e) {
+            failed.add(p);
+        }
+    }
+    return failed;
+}
+
+default Notifier fallbackTo(Notifier other) {
+    return (to, message) -> {
+        try {
+            send(to, message);
+        } catch (RuntimeException e) {
+            other.send(to, message);
+        }
+    };
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Interface là hợp đồng "làm được gì": một class cài đặt được nhiều interface, interface không có trạng thái và constructor. Abstract class là "là gì": có field, constructor, method bất kỳ, nhưng mỗi class chỉ kế thừa được một. Default method giúp mở rộng interface mà không phá code cũ, nhưng không thay thế được abstract class. Cách làm tốt nhất là kết hợp: interface làm hợp đồng, abstract class cung cấp cài đặt chung, như `List` và `AbstractList`.

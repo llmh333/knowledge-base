@@ -134,6 +134,150 @@ Các method hay dùng của `Comparator`:
 Ví dụ một bảng đã được sắp xếp theo tên, người dùng bấm sắp xếp tiếp theo phòng ban. Với thuật toán ổn định, những người cùng phòng ban vẫn giữ thứ tự theo tên. Thuật toán không ổn định sẽ xáo trộn thứ tự đó.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Chỉ ghi lại thứ tự tên ở mỗi dòng.
+
+```java title="OrderPredict.java"
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class OrderPredict {
+    record P(String name, int age, String city) { }
+
+    static void show(List<P> data, Comparator<P> c) {
+        List<P> copy = new ArrayList<>(data);
+        copy.sort(c);
+        System.out.println(copy.stream().map(P::name).toList());
+    }
+
+    public static void main(String[] args) {
+        List<P> data = List.of(new P("D", 30, "HN"), new P("A", 20, "HCM"),
+                new P("C", 30, "HCM"), new P("B", 20, "HN"));
+        show(data, Comparator.comparing(P::age));                                      // (1)
+        show(data, Comparator.comparing(P::age).thenComparing(P::name));               // (2)
+        show(data, Comparator.comparing(P::age).thenComparing(P::name).reversed());    // (3)
+        show(data, Comparator.comparing(P::age).reversed().thenComparing(P::name));    // (4)
+        show(data, Comparator.comparing(P::city, Comparator.comparing(String::length))
+                .thenComparing(P::name));                                              // (5)
+        show(data, (x, y) -> 0);                                                       // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[A, B, D, C]
+[A, B, C, D]
+[D, C, B, A]
+[C, D, A, B]
+[B, D, A, C]
+[D, A, C, B]
+```
+
+- (1) Thuật toán sắp xếp ổn định: người cùng tuổi giữ thứ tự ban đầu, `A` trước `B`, `D` trước `C`.
+- (3) `reversed()` đặt cuối đảo **cả hai** tiêu chí. (4) Đặt sau tiêu chí đầu thì chỉ đảo tuổi.
+- (5) So theo độ dài tên thành phố: `HN` trước `HCM`.
+- (6) Mọi phần tử "bằng nhau" nên thứ tự không đổi.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình chạy đúng với dữ liệu mẫu, nhưng lỗi khi có sản phẩm chưa đánh giá. Sản phẩm chưa đánh giá phải nằm cuối, các sản phẩm khác xếp điểm cao trước.
+
+```java title="RatingSort.java"
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class RatingSort {
+    record Product(String name, Double rating) { }
+
+    public static void main(String[] args) {
+        List<Product> products = new ArrayList<>(List.of(
+                new Product("bút", 4.5), new Product("vở", null), new Product("thước", 4.9)));
+        products.sort(Comparator.comparing(Product::rating).reversed());
+        System.out.println(products.stream().map(Product::name).toList() + " (mong đợi [thước, bút, vở])");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`comparing` gọi `compareTo` trên giá trị `null` nên ném `NullPointerException`.
+
+Nếu viết `nullsLast(naturalOrder())` rồi gọi `.reversed()` ở ngoài, vị trí của null cũng bị đảo và chúng lên đầu. Phải đảo thứ tự **bên trong** `nullsLast`.
+
+```java
+products.sort(Comparator.comparing(Product::rating,
+        Comparator.nullsLast(Comparator.reverseOrder())));
+```
+</details>
+
+### 3. Tự viết
+
+Viết `rank`: xếp hạng theo điểm giảm dần, cùng điểm thì cùng hạng và hạng kế tiếp bị nhảy. Ví dụ điểm 90, 80, 80, 70 có hạng 1, 2, 2, 4. Cùng hạng thì xếp theo tên.
+
+```java title="RankingDemo.java"
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class RankingDemo {
+    record Player(String name, int score) { }
+
+    /** Trả về các dòng dạng "1. Chi 90". */
+    static List<String> rank(List<Player> players) {
+        return List.of();    // TODO
+    }
+
+    public static void main(String[] args) {
+        List<Player> input = List.of(new Player("Bình", 80), new Player("Dũng", 70),
+                new Player("An", 80), new Player("Chi", 90));
+        check("có đồng hạng", List.of("1. Chi 90", "2. An 80", "2. Bình 80", "4. Dũng 70"), rank(input));
+        check("tất cả bằng điểm", List.of("1. A 5", "1. B 5"),
+                rank(List.of(new Player("B", 5), new Player("A", 5))));
+        check("danh sách rỗng", List.of(), rank(List.of()));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Sắp xếp trước, rồi duyệt một lần. Hạng chỉ đổi khi điểm khác người đứng trước, và hạng mới là `i + 1`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Với `comparingInt(Player::score)`, kiểu của tham số được xác định từ method reference nên gọi `.reversed()` được. Viết bằng lambda `p -> p.score()` thì trình biên dịch không suy luận được kiểu khi nối tiếp `.reversed()`.
+
+```java
+List<Player> sorted = new ArrayList<>(players);
+sorted.sort(Comparator.comparingInt(Player::score).reversed().thenComparing(Player::name));
+List<String> lines = new ArrayList<>();
+int rank = 0;
+for (int i = 0; i < sorted.size(); i++) {
+    Player p = sorted.get(i);
+    if (i == 0 || p.score() != sorted.get(i - 1).score()) rank = i + 1;
+    lines.add(rank + ". " + p.name() + " " + p.score());
+}
+return lines;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `Comparable` định nghĩa một thứ tự tự nhiên nằm ngay trong class (`compareTo`). `Comparator` là object riêng, cho phép nhiều cách sắp xếp mà không sửa class. Dùng `Comparator.comparing`, `thenComparing`, `reversed`, `nullsLast` để kết hợp tiêu chí. Không so sánh bằng phép trừ vì bị tràn số. Sắp xếp object dùng TimSort, O(n log n) và ổn định. Mảng primitive dùng Dual-Pivot Quicksort.

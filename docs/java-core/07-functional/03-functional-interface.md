@@ -139,6 +139,163 @@ Trước khi tự viết một functional interface mới, kiểm tra xem `java.
 Không. B kế thừa method trừu tượng của A, nên tổng cộng có hai method trừu tượng. Nếu B override method của A bằng một default method thì B lại chỉ còn một method trừu tượng, và khi đó là functional interface.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Chú ý dòng nào **chạy** hàm, dòng nào chỉ **tạo** hàm.
+
+```java title="WhenRunPredict.java"
+import java.util.function.BinaryOperator;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+public class WhenRunPredict {
+    static int load() {
+        System.out.println("load");
+        return 7;
+    }
+
+    public static void main(String[] args) {
+        Supplier<Integer> s = WhenRunPredict::load;
+        System.out.println("đã tạo supplier");                  // (1)
+        System.out.println(s.get() + s.get());                  // (2)
+        Consumer<String> c = x -> System.out.print(x + " ");
+        c.andThen(x -> System.out.println(x.length())).accept("Java"); // (3)
+        Predicate<String> empty = String::isEmpty;
+        System.out.println(empty.negate().test(""));            // (4)
+        Function<Integer, Function<Integer, Integer>> add = a -> b -> a + b;
+        System.out.println(add.apply(3).apply(4));              // (5)
+        BinaryOperator<String> longer = BinaryOperator.maxBy((a, b) -> a.length() - b.length());
+        System.out.println(longer.apply("táo", "xoài"));        // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+đã tạo supplier
+load
+load
+14
+Java 4
+false
+7
+xoài
+```
+
+- (1) `WhenRunPredict::load` chỉ tạo object, `load` chưa chạy. (2) Mỗi `get()` chạy lại một lần.
+- (3) `andThen` ghép hai `Consumer`, cả hai nhận cùng một tham số.
+- (5) Hàm trả về hàm: `add.apply(3)` là "hàm cộng thêm 3".
+</details>
+
+### 2. Sửa lỗi
+
+Một số khách chưa có điểm làm chương trình lỗi. Sửa bằng cách chọn đúng functional interface, khách chưa có điểm tính là 0.
+
+```java title="UnboxBug.java"
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+public class UnboxBug {
+    static int sum(List<String> users, Function<String, Integer> points) {
+        int total = 0;
+        for (String u : users) total += points.apply(u);
+        return total;
+    }
+
+    public static void main(String[] args) {
+        Map<String, Integer> points = new HashMap<>(Map.of("an", 5, "chi", 7));
+        System.out.println(sum(List.of("an", "binh", "chi"), points::get));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`Function<String, Integer>` cho phép trả về `null`, và `sum` unboxing giá trị đó. `ToIntFunction` trả về `int` nên nói rõ "luôn phải có số", đồng thời không boxing từng phần tử. Việc xử lý khách chưa có điểm chuyển về bên gọi, nơi biết ý nghĩa của nó.
+
+Lưu ý: truyền `points::get` vào `ToIntFunction` vẫn biên dịch được và vẫn lỗi khi chạy, nên phải đổi cả hai chỗ.
+
+```java
+import java.util.function.ToIntFunction;
+
+static int sum(List<String> users, ToIntFunction<String> points) {
+    int total = 0;
+    for (String u : users) total += points.applyAsInt(u);
+    return total;
+}
+
+System.out.println(sum(List.of("an", "binh", "chi"), u -> points.getOrDefault(u, 0)));
+```
+</details>
+
+### 3. Tự viết
+
+Viết functional interface `Rule<T>`: kiểm tra một giá trị, trả về thông báo lỗi hoặc `null` nếu hợp lệ. Thêm `and` (dừng ở lỗi đầu tiên) và `of` (tạo từ `Predicate`).
+
+```java title="RuleDemo.java"
+import java.util.function.Predicate;
+
+public class RuleDemo {
+    @FunctionalInterface
+    interface Rule<T> {
+        String check(T value);
+
+        static <T> Rule<T> of(Predicate<T> ok, String message) { return v -> null; }   // TODO
+        default Rule<T> and(Rule<T> next) { return this; }                             // TODO
+    }
+
+    public static void main(String[] args) {
+        Rule<String> notBlank = Rule.of(s -> s != null && !s.isBlank(), "bắt buộc");
+        Rule<String> maxTen = Rule.of(s -> s.length() <= 10, "tối đa 10 ký tự");
+        Rule<String> username = notBlank.and(maxTen).and(s -> s.equals("admin") ? "tên đã có người dùng" : null);
+
+        check("hợp lệ", null, username.check("an"));
+        check("lỗi thứ nhất", "bắt buộc", username.check("  "));
+        check("null dừng ở quy tắc đầu, không bị NPE", "bắt buộc", username.check(null));
+        check("lỗi thứ hai", "tối đa 10 ký tự", username.check("nguyenvanan"));
+        check("quy tắc viết thẳng bằng lambda", "tên đã có người dùng", username.check("admin"));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `and` trả về một `Rule` mới: chạy quy tắc hiện tại trước, chỉ chạy `next` khi chưa có lỗi.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Interface vẫn là functional interface dù có thêm method `default` và `static`, vì chỉ có **một** method trừu tượng. Tự viết interface riêng hợp lý khi tên gọi có ý nghĩa nghiệp vụ. Nếu không, dùng các interface có sẵn.
+
+```java
+static <T> Rule<T> of(Predicate<T> ok, String message) {
+    return v -> ok.test(v) ? null : message;
+}
+default Rule<T> and(Rule<T> next) {
+    return v -> {
+        String error = check(v);
+        return error != null ? error : next.check(v);
+    };
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Functional interface có đúng một method trừu tượng. Default method, static method và method trùng với method của `Object` không tính, nên `Comparator` vẫn là functional interface. `@FunctionalInterface` không bắt buộc, chỉ giúp trình biên dịch kiểm tra. Sáu interface cốt lõi: `Function`, `Predicate`, `Consumer`, `Supplier`, `UnaryOperator`, `BinaryOperator`, cộng các bản hai tham số `Bi...` và bản cho kiểu nguyên thủy để tránh boxing.

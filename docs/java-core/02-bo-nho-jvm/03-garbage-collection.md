@@ -207,6 +207,179 @@ Vì đa số object chết rất sớm. Dọn riêng vùng young nhỏ, ít obje
 Bật GC log (`-Xlog:gc*`) và xem thời gian các lần `Pause` có trùng với lúc đứng hình không, và có phải **Full GC** không. Nếu pause dài, xem heap sau GC có còn cao không (dấu hiệu rò rỉ hoặc heap quá nhỏ), rồi cân nhắc đổi bộ thu gom (G1, ZGC) hoặc chỉnh kích thước heap.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Sau `System.gc()`, những object nào còn sống? Các `WeakReference` chỉ để theo dõi, không giữ object lại.
+
+```java title="WhoSurvives.java"
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+
+public class WhoSurvives {
+    static class Node { Node next; }
+    static Node root;
+    static List<Node> list = new ArrayList<>();
+    static Runnable task;
+
+    static List<WeakReference<Node>> setup() {
+        Node a = new Node(), b = new Node(), c = new Node(), d = new Node(), e = new Node();
+        root = a;
+        a.next = b;             // root → a → b
+        c.next = b;             // c → b, không ai trỏ tới c
+        list.add(d);
+        list = new ArrayList<>();
+        task = () -> System.out.println(e.next);
+        return List.of(new WeakReference<>(a), new WeakReference<>(b), new WeakReference<>(c),
+                new WeakReference<>(d), new WeakReference<>(e));
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        List<WeakReference<Node>> refs = setup();
+        System.gc();
+        Thread.sleep(200);
+        for (int i = 0; i < refs.size(); i++) {
+            System.out.println("abcde".charAt(i) + ": " + (refs.get(i).get() != null ? "còn sống" : "đã thu hồi"));
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+a: còn sống
+b: còn sống
+c: đã thu hồi
+d: đã thu hồi
+e: còn sống
+```
+
+- `a` và `b`: đi được từ biến `static root`, là một GC root.
+- `c`: trỏ tới `b`, nhưng không ai trỏ tới `c`. Điều quan trọng là **có ai trỏ tới nó**, không phải nó trỏ tới ai.
+- `d`: list cũ bị thay bằng list mới, nên list cũ và `d` bên trong đều thành rác.
+- `e`: lambda có dùng `e` nên giữ nó. Biến `static task` giữ lambda.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình xử lý hai bước, mỗi bước cần 40 MB, không dùng lại dữ liệu của bước trước. Chạy bằng `java -Xmx64m TwoSteps.java` thì hết bộ nhớ ở bước 2.
+
+```java title="TwoSteps.java"
+public class TwoSteps {
+    static final int SIZE = 40 * 1024 * 1024;
+    static byte[] input;
+
+    static int step1() {
+        input = new byte[SIZE];
+        input[0] = 7;
+        return input[0];
+    }
+
+    static int step2(int seed) {
+        byte[] output = new byte[SIZE];
+        output[0] = (byte) (seed + 1);
+        return output[0];
+    }
+
+    public static void main(String[] args) {
+        int a = step1();
+        System.out.println("Bước 1 xong: " + a);
+        System.out.println("Bước 2 xong: " + step2(a));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Biến `static` là GC root, nên mảng 40 MB của bước 1 vẫn được giữ khi bước 2 chạy. Đổi thành biến cục bộ thì GC thu hồi được ngay khi `step1` kết thúc. Quy tắc chung: để biến ở phạm vi nhỏ nhất có thể.
+
+```java
+static int step1() {
+    byte[] input = new byte[SIZE];    // biến cục bộ: hết method là thành rác
+    input[0] = 7;
+    return input[0];
+}
+```
+</details>
+
+### 3. Tự viết
+
+Ngăn xếp này hoạt động đúng nhưng giữ lại object đã lấy ra. Viết lại `pop` để object lấy ra có thể được thu hồi, và ném `IllegalStateException` khi rỗng.
+
+```java title="LeakyStack.java"
+import java.lang.ref.WeakReference;
+import java.util.Arrays;
+
+public class LeakyStack {
+    private Object[] items = new Object[4];
+    private int size = 0;
+
+    void push(Object o) {
+        if (size == items.length) items = Arrays.copyOf(items, size * 2);
+        items[size++] = o;
+    }
+
+    Object pop() {
+        return items[--size];    // TODO: items vẫn giữ object vừa lấy ra
+    }
+
+    static boolean collected(LeakyStack stack) throws InterruptedException {
+        stack.push(new byte[1024]);
+        WeakReference<Object> watch = new WeakReference<>(stack.pop());
+        System.gc();
+        Thread.sleep(200);
+        return watch.get() == null;
+    }
+
+    static String popEmpty() {
+        try {
+            new LeakyStack().pop();
+            return "không lỗi";
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        LeakyStack s = new LeakyStack();
+        for (int i = 1; i <= 6; i++) s.push(i);
+        check("vào sau ra trước", 6, s.pop());
+        check("phần tử kế tiếp", 5, s.pop());
+        check("object lấy ra được GC thu hồi", true, collected(s));
+        check("pop khi rỗng", "IllegalStateException", popEmpty());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Sau khi giảm `size`, ô `items[size]` vẫn trỏ tới object. Ai là người cắt tham chiếu đó?
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đây là trường hợp hiếm hoi nên gán `null` bằng tay. GC không biết phần mảng từ `size` trở đi là "không dùng nữa", chỉ bạn biết. `ArrayList.remove` cũng làm đúng việc này.
+
+```java
+if (size == 0) throw new IllegalStateException("Ngăn xếp rỗng");
+Object top = items[--size];
+items[size] = null;      // cắt tham chiếu cũ
+return top;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > GC xác định rác bằng reachability: object nào không có đường đi từ GC root (biến cục bộ trong stack, field static, JNI) là rác, kể cả khi chúng tham chiếu vòng nhau. Heap chia thế hệ vì đa số object chết sớm: minor GC dọn nhanh vùng young, object sống lâu được thăng lên old, và full GC dọn toàn bộ là đắt nhất. GC có thể gây stop-the-world. Java 21 mặc định dùng G1, còn ZGC dành cho yêu cầu độ trễ cực thấp. `System.gc()` chỉ là gợi ý, và GC không ngăn được rò rỉ khi object vẫn còn bị tham chiếu.

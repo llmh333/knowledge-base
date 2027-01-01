@@ -137,6 +137,192 @@ Mặc định thì không: Jackson chỉ thấy getter public và field public. 
 Cặp `{}` tạo một **lớp con vô danh**. Do type erasure, `List<UserDto>` bị xóa thành `List` lúc chạy, nhưng kiểu generic khai báo cho **lớp cha** của một lớp con vẫn được lưu trong file `.class`. Jackson đọc nó bằng reflection (`getGenericSuperclass()`) để biết phần tử là `UserDto` (xem bài [Generics](../05-generics/03-type-erasure.md)).
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Các bài này cần Jackson (`jackson-databind`). Cách nhanh nhất là tạo một dự án Maven có dependency này rồi dán code vào.
+
+```java title="JacksonPredict.java"
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class JacksonPredict {
+    record Item(String name, int quantity, Integer discount, boolean gift) { }
+
+    public static class User {
+        private String password = "bí mật";
+        private final String first = "An";
+        public String getFullName() { return first + " Nguyễn"; }
+        public boolean isActive() { return true; }
+        public String greet() { return "chào"; }
+    }
+
+    public static void main(String[] args) throws JsonProcessingException {
+        ObjectMapper m = new ObjectMapper();
+        System.out.println(m.writeValueAsString(new User()));                           // (1)
+        System.out.println(m.readValue("{\"name\":\"bút\"}", Item.class));              // (2)
+        System.out.println(m.readValue("{\"quantity\":\"12\",\"gift\":null}", Item.class)); // (3)
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("b", null);
+        map.put("a", List.of(1, 2.0, "x"));
+        System.out.println(m.writeValueAsString(map));                                  // (4)
+        Map<?, ?> raw = m.readValue("{\"id\":1,\"big\":3000000000,\"price\":1.5}", Map.class);
+        for (Object v : raw.values()) System.out.print(v.getClass().getSimpleName() + " ");
+        System.out.println();                                                           // (5)
+        try {
+            m.readValue("{\"name\":\"bút\",}", Item.class);
+        } catch (JsonProcessingException e) {
+            System.out.println("JSON sai cú pháp");                                     // (6)
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+{"active":true,"fullName":"An Nguyễn"}
+Item[name=bút, quantity=0, discount=null, gift=false]
+Item[name=null, quantity=12, discount=null, gift=false]
+{"b":null,"a":[1,2.0,"x"]}
+Integer Long Double 
+JSON sai cú pháp
+```
+
+- (1) Jackson dựa vào **getter** (`getX`, `isX`), không dựa vào field. `password` không có getter nên không lộ ra, còn `greet()` không phải getter.
+- (2) Thiếu trường thì kiểu nguyên thủy về 0 hoặc `false`, kiểu object là `null`. Muốn biết client có gửi hay không thì dùng `Integer`, không dùng `int`.
+- (3) Mặc định Jackson đổi được chuỗi `"12"` thành số, và `null` thành giá trị mặc định của kiểu nguyên thủy.
+- (5) Không có kiểu đích thì Jackson tự chọn: số nhỏ là `Integer`, số lớn là `Long`, số lẻ là `Double`. Ép thẳng `(Long) map.get("id")` sẽ ném `ClassCastException`.
+- (6) JSON không cho phép dấu phẩy thừa ở cuối.
+</details>
+
+### 2. Sửa lỗi
+
+Ghi object ra JSON thì được, nhưng đọc lại bị lỗi.
+
+```java title="NoConstructor.java"
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+public class NoConstructor {
+    public static class Money {
+        private final long amount;
+        private final String currency;
+
+        public Money(long amount, String currency) {
+            this.amount = amount;
+            this.currency = currency;
+        }
+        public long getAmount() { return amount; }
+        public String getCurrency() { return currency; }
+    }
+
+    public static void main(String[] args) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = mapper.writeValueAsString(new Money(500, "VND"));
+        System.out.println("Ghi: " + json);
+        Money back = mapper.readValue(json, Money.class);
+        System.out.println("Đọc: " + back.getAmount() + " " + back.getCurrency());
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Để tạo object, Jackson cần constructor không tham số, hoặc phải được chỉ rõ constructor nào và tham số nào ứng với trường nào. Tên tham số thường không được giữ lại sau khi biên dịch.
+
+Cách gọn nhất là đổi `Money` thành `record`: tên các thành phần luôn được giữ, không cần annotation nào.
+
+```java
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+@JsonCreator
+public Money(@JsonProperty("amount") long amount, @JsonProperty("currency") String currency) {
+```
+</details>
+
+### 3. Tự viết
+
+API bên ngoài trả về dữ liệu không đều: có lúc thiếu trường, có lúc sai kiểu. Viết `parseProducts` dùng `JsonNode`: bỏ qua sản phẩm không hợp lệ thay vì lỗi cả danh sách.
+
+```java title="SafeParse.java"
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.List;
+
+public class SafeParse {
+    record Product(String name, long price, List<String> tags) { }
+    static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** Hợp lệ khi có name là chuỗi không rỗng và price là số nguyên không âm. tags có thể thiếu. */
+    static List<Product> parseProducts(String json) throws JsonProcessingException {
+        JsonNode root = MAPPER.readTree(json);
+        return List.of();    // TODO: danh sách nằm ở data.items
+    }
+
+    public static void main(String[] args) throws JsonProcessingException {
+        String json = """
+                {"data": {"items": [
+                  {"name": "bút", "price": 5000, "tags": ["mới", "rẻ"], "extra": 1},
+                  {"name": "vở", "price": 0},
+                  {"name": "thiếu giá"},
+                  {"name": "giá là chữ", "price": "liên hệ"},
+                  {"name": "giá âm", "price": -1},
+                  {"price": 100},
+                  {"name": null, "price": 100},
+                  "không phải object"
+                ]}}""";
+        check("chỉ giữ sản phẩm hợp lệ",
+                List.of(new Product("bút", 5000, List.of("mới", "rẻ")), new Product("vở", 0, List.of())),
+                parseProducts(json));
+        check("một sản phẩm", 1, parseProducts("{\"data\":{\"items\":[{\"name\":\"a\",\"price\":1}]}}").size());
+        check("thiếu hẳn data", List.of(), parseProducts("{\"error\":\"bảo trì\"}"));
+        check("items là null", List.of(), parseProducts("{\"data\":{\"items\":null}}"));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `path()` không bao giờ trả về `null`, nên nối tiếp được an toàn. `get()` thì có.
+- `JsonNode` là `Iterable`. Duyệt một node bị thiếu thì không có phần tử nào.
+- `asLong()` trả về 0 khi sai kiểu, nên phải kiểm tra bằng `isIntegralNumber()` trước.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Bỏ qua dữ liệu xấu thì nên ghi log cảnh báo và đếm số lượng. Nếu không, khi API đổi tên trường, bạn sẽ nhận danh sách rỗng mà không biết lý do.
+
+```java
+List<Product> result = new ArrayList<>();
+for (JsonNode item : root.path("data").path("items")) {
+    JsonNode name = item.path("name");
+    JsonNode price = item.path("price");
+    if (!name.isTextual() || name.asText().isBlank()) continue;
+    if (!price.isIntegralNumber() || price.asLong() < 0) continue;
+    List<String> tags = new ArrayList<>();
+    for (JsonNode tag : item.path("tags")) tags.add(tag.asText());
+    result.add(new Product(name.asText(), price.asLong(), tags));
+}
+return result;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Jackson là thư viện JSON mặc định của Spring Boot, với `ObjectMapper` để ghi (`writeValueAsString`) và đọc (`readValue`). Nó tìm thuộc tính bằng reflection, qua getter/setter public và thành phần của record. `ObjectMapper` thread-safe, tạo một lần và dùng chung. Kiểu generic cần `TypeReference`. `JsonNode` dùng cho JSON không có class tương ứng. Các annotation hay dùng: `@JsonProperty`, `@JsonIgnore`, `@JsonInclude`, `@JsonFormat`. `new ObjectMapper()` mặc định ném lỗi khi gặp thuộc tính lạ và cần `JavaTimeModule` cho `java.time`, còn Spring Boot đã cấu hình sẵn cả hai. Đừng trả entity ra API: dễ bị vòng lặp vô hạn và lộ dữ liệu, hãy dùng DTO.

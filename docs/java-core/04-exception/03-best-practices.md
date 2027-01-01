@@ -202,6 +202,183 @@ Tùy nghiệp vụ: có thể thử lại vài lần (retry với backoff) nếu
 Vì đó là tình huống bình thường do người dùng nhập sai, hệ thống vẫn hoạt động đúng. Log ERROR nên dành cho lỗi cần người vận hành chú ý. Quá nhiều log ERROR "giả" sẽ làm chìm mất lỗi thật.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="CausePredict.java"
+public class CausePredict {
+    static void repo() { throw new IllegalStateException("hết kết nối"); }
+    static void service() {
+        try {
+            repo();
+        } catch (IllegalStateException e) {
+            throw new RuntimeException("không lưu được đơn", e);
+        }
+    }
+    static void controller() {
+        try {
+            service();
+        } catch (RuntimeException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            controller();
+        } catch (RuntimeException e) {
+            int depth = 0;
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                System.out.println(depth++ + ": " + t.getMessage());
+            }
+            StackTraceElement top = e.getStackTrace()[0];
+            System.out.println("tạo ở method " + top.getMethodName());
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+0: java.lang.RuntimeException: không lưu được đơn
+1: không lưu được đơn
+2: hết kết nối
+tạo ở method controller
+```
+
+- `new RuntimeException(e)` không có message riêng nên lấy `cause.toString()`, gồm cả tên class. Lớp bọc này không thêm thông tin gì, chỉ làm log dài ra.
+- Nguyên nhân gốc luôn nằm **cuối** chuỗi `cause`. Khi đọc stack trace, tìm dòng `Caused by` cuối cùng trước.
+- Stack trace được chụp lúc **tạo** exception, nên dòng đầu là `controller`, không phải `repo`.
+</details>
+
+### 2. Sửa lỗi
+
+Một lỗi bị ghi log hai lần, và log không cho biết nguyên nhân gốc. Sửa để chỉ log một lần, có cả nguyên nhân.
+
+```java title="DoubleLog.java"
+public class DoubleLog {
+    static class AppException extends RuntimeException {
+        AppException(String message, Throwable cause) { super(message, cause); }
+    }
+    static void log(String m) { System.out.println("[ERROR] " + m); }
+
+    static void query() { throw new IllegalStateException("Connection refused"); }
+
+    static void saveOrder(String id) {
+        try {
+            query();
+        } catch (IllegalStateException e) {
+            log("Lỗi database");
+            throw new AppException("Lỗi database", null);
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            saveOrder("DH7");
+        } catch (AppException e) {
+            Throwable c = e.getCause();
+            log(e.getMessage() + " | nguyên nhân: " + (c == null ? "không rõ" : c.getMessage()));
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Tầng dưới chỉ nên làm **một** trong hai việc: xử lý, hoặc thêm ngữ cảnh rồi ném tiếp. Vừa log vừa ném thì mỗi tầng ghi một lần. Message cũng cần mã đơn hàng, vì "Lỗi database" không giúp tìm ra đơn nào.
+
+```java
+throw new AppException("Không lưu được đơn " + id, e);
+```
+</details>
+
+### 3. Tự viết
+
+Viết `Errors` gom lỗi của cả form: người dùng thấy mọi lỗi trong một lần gửi, không phải sửa từng cái.
+
+```java title="FormErrors.java"
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class FormErrors {
+    static class InvalidFormException extends RuntimeException {
+        final Map<String, String> errors;
+        InvalidFormException(Map<String, String> errors) {
+            super(errors.size() + " lỗi");
+            this.errors = Map.copyOf(errors);
+        }
+    }
+
+    static class Errors {
+        private final Map<String, String> found = new LinkedHashMap<>();
+
+        /** Ghi lỗi nếu điều kiện sai. Mỗi field chỉ giữ lỗi đầu tiên. */
+        Errors require(boolean ok, String field, String message) { return this; }    // TODO
+        /** Ném InvalidFormException nếu có lỗi. */
+        void throwIfAny() { }                                                        // TODO
+    }
+
+    static Map<String, String> register(String name, String password, int age) {
+        try {
+            new Errors()
+                    .require(!name.isBlank(), "name", "bắt buộc")
+                    .require(password.length() >= 8, "password", "ít nhất 8 ký tự")
+                    .require(password.matches(".*\\d.*"), "password", "cần có chữ số")
+                    .require(age >= 18, "age", "phải đủ 18 tuổi")
+                    .throwIfAny();
+            return Map.of();
+        } catch (InvalidFormException e) {
+            return e.errors;
+        }
+    }
+
+    public static void main(String[] args) {
+        check("hợp lệ", Map.of(), register("An", "matkhau1", 20));
+        check("mọi lỗi cùng lúc",
+                Map.of("name", "bắt buộc", "password", "ít nhất 8 ký tự", "age", "phải đủ 18 tuổi"),
+                register("", "abc", 10));
+        check("một lỗi", Map.of("password", "cần có chữ số"), register("An", "matkhaudai", 20));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `putIfAbsent` giữ lại lỗi đầu tiên của mỗi field.
+- `require` trả về `this` để nối được nhiều điều kiện.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Ném một lần ở cuối, khi đã biết đủ lỗi. Đây cũng là cách Bean Validation trong Spring trả về danh sách lỗi.
+
+```java
+/** Ghi lỗi nếu điều kiện sai. Mỗi field chỉ giữ lỗi đầu tiên. */
+Errors require(boolean ok, String field, String message) {
+    if (!ok) found.putIfAbsent(field, message);
+    return this;
+}
+/** Ném InvalidFormException nếu có lỗi. */
+void throwIfAny() {
+    if (!found.isEmpty()) throw new InvalidFormException(found);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Bọc exception kỹ thuật thành exception của ứng dụng nhưng luôn giữ cause, và thêm ngữ cảnh cùng mã lỗi ở mỗi tầng. Validate toàn bộ đầu vào trước khi thay đổi trạng thái. Lỗi nhập liệu thì gom lại trả về một lần, tầng dưới thì ném exception, còn tình huống "không tìm thấy" bình thường thì dùng `Optional`. Log một lần ở tầng trên cùng, không log rồi ném lại. Trong Spring, xử lý tập trung bằng `@RestControllerAdvice`.

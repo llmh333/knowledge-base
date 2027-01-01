@@ -142,6 +142,174 @@ Một số lưu ý khác:
 `exceptionally` chỉ chạy khi có lỗi, nhận exception và trả về giá trị thay thế. `handle` luôn chạy, nhận cả kết quả (có thể null) lẫn exception (có thể null), nên dùng được để biến đổi kết quả trong cả hai trường hợp.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="FuturePredict.java"
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+public class FuturePredict {
+    static CompletableFuture<Integer> ok(int x) { return CompletableFuture.completedFuture(x); }
+    static CompletableFuture<Integer> bad() { return CompletableFuture.failedFuture(new IllegalStateException("hỏng")); }
+
+    public static void main(String[] args) {
+        System.out.println(ok(1).thenApply(x -> x + 1).thenCombine(ok(10), Integer::sum).join());   // (1)
+        System.out.println(bad().thenApply(x -> { System.out.println("có chạy không?"); return x; })
+                .exceptionally(e -> -1).join());                                                    // (2)
+        System.out.println(ok(5).exceptionally(e -> -1).thenApply(x -> x * 2).join());              // (3)
+        System.out.println(bad().handle((v, e) -> e == null ? "ok" : "lỗi " + e.getMessage()).join()); // (4)
+        try {
+            bad().whenComplete((v, e) -> System.out.println("thấy lỗi: " + (e != null))).join();    // (5)
+        } catch (CompletionException e) {
+            System.out.println("join ném, nguyên nhân: " + e.getCause().getMessage());              // (6)
+        }
+        CompletableFuture<Integer> never = new CompletableFuture<>();
+        System.out.println(never.isDone() + " " + never.getNow(0) + " " + never.complete(9) + " " + never.complete(10)
+                + " " + never.join());                                                              // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+12
+-1
+10
+lỗi hỏng
+thấy lỗi: true
+join ném, nguyên nhân: hỏng
+false 0 true false 9
+```
+
+- (2) Khi có lỗi, các bước `thenApply` bị bỏ qua cho tới bước xử lý lỗi đầu tiên.
+- (3) Không lỗi thì `exceptionally` bị bỏ qua.
+- (4) `handle` chạy trong cả hai trường hợp và **thay** được kết quả.
+- (5), (6) `whenComplete` chỉ nhìn thấy kết quả, không thay đổi. Lỗi vẫn đi tiếp và `join()` bọc nó trong `CompletionException`.
+- (7) Chỉ lần `complete` đầu tiên có tác dụng.
+</details>
+
+### 2. Sửa lỗi
+
+Bốn lời gọi, mỗi lời gọi 300 ms, trên pool 4 thread nhưng mất hơn 1 giây.
+
+```java title="JoinInStream.java"
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class JoinInStream {
+    static int price(int id) {
+        try {
+            Thread.sleep(300);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return id * 10;
+    }
+
+    public static void main(String[] args) {
+        try (ExecutorService io = Executors.newFixedThreadPool(4)) {
+            long start = System.nanoTime();
+            List<Integer> prices = List.of(1, 2, 3, 4).stream()
+                    .map(id -> CompletableFuture.supplyAsync(() -> price(id), io))
+                    .map(CompletableFuture::join)
+                    .toList();
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            System.out.println(prices + (ms < 900 ? " chạy song song" : " chạy tuần tự"));
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Stream xử lý từng phần tử đi hết pipeline rồi mới tới phần tử sau. Vì vậy lời gọi thứ hai chỉ bắt đầu khi `join()` của lời gọi đầu đã xong. Gom các `CompletableFuture` vào list trước, rồi mới `join()`.
+
+```java
+List<CompletableFuture<Integer>> futures = List.of(1, 2, 3, 4).stream()
+        .map(id -> CompletableFuture.supplyAsync(() -> price(id), io))
+        .toList();                       // khởi động hết cả 4 trước
+List<Integer> prices = futures.stream().map(CompletableFuture::join).toList();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `all`: gộp danh sách future thành một future chứa danh sách kết quả. Viết thêm `withFallback`: lỗi **hoặc** quá hạn thì dùng giá trị thay thế.
+
+```java title="FutureTools.java"
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+public class FutureTools {
+    static <T> CompletableFuture<List<T>> all(List<CompletableFuture<T>> futures) {
+        return CompletableFuture.completedFuture(List.of());    // TODO
+    }
+
+    static <T> CompletableFuture<T> withFallback(CompletableFuture<T> f, long timeoutMs, T fallback) {
+        return f.completeOnTimeout(null, timeoutMs, TimeUnit.MILLISECONDS).exceptionally(e -> null);    // TODO
+    }
+
+    public static void main(String[] args) {
+        CompletableFuture<String> a = new CompletableFuture<>(), b = new CompletableFuture<>();
+        CompletableFuture<List<String>> both = all(List.of(a, b));
+        b.complete("B");
+        check("chưa xong khi còn thiếu một", false, both.isDone());
+        a.complete("A");
+        check("đủ cả hai, đúng thứ tự", List.of("A", "B"), both.join());
+        check("một cái lỗi thì cả nhóm lỗi", true,
+                all(List.of(a, CompletableFuture.<String>failedFuture(new IllegalStateException()))).isCompletedExceptionally());
+
+        check("thành công", "A", withFallback(a, 100, "dự phòng").join());
+        check("lỗi", "dự phòng",
+                withFallback(CompletableFuture.failedFuture(new IllegalStateException()), 100, "dự phòng").join());
+        CompletableFuture<String> never = new CompletableFuture<>();
+        check("quá hạn", "dự phòng", withFallback(never, 100, "dự phòng").join());
+        check("future gốc không bị đụng tới", false, never.isDone());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `allOf` trả về `CompletableFuture<Void>`. Khi nó xong thì `join()` từng future không phải chờ nữa.
+- `completeOnTimeout` hoàn thành **chính** future được gọi. `copy()` tạo một future riêng.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Hết thời gian chờ không có nghĩa là công việc phía sau dừng lại: nó vẫn chạy trên thread của nó. Lời gọi HTTP hay database vẫn cần đặt timeout riêng.
+
+```java
+static <T> CompletableFuture<List<T>> all(List<CompletableFuture<T>> futures) {
+    return CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
+            .thenApply(v -> futures.stream().map(CompletableFuture::join).toList());
+}
+
+static <T> CompletableFuture<T> withFallback(CompletableFuture<T> f, long timeoutMs, T fallback) {
+    return f.copy()                       // không làm thay đổi future của bên gọi
+            .completeOnTimeout(fallback, timeoutMs, TimeUnit.MILLISECONDS)
+            .exceptionally(e -> fallback);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `CompletableFuture` cho phép nối các bước bất đồng bộ thay vì chặn ở `Future.get()`. `supplyAsync` bắt đầu việc, `thenApply` biến đổi kết quả (như `map`), `thenCompose` nối thêm một bước bất đồng bộ khác (như `flatMap`), `thenCombine` gộp hai kết quả, `allOf` chờ tất cả. Xử lý lỗi bằng `exceptionally`, `handle`, `whenComplete`, và đặt timeout bằng `orTimeout`/`completeOnTimeout`. Không truyền executor thì task chạy trên common pool rất nhỏ, nên việc chờ IO phải dùng executor riêng.

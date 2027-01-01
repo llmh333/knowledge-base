@@ -146,6 +146,155 @@ Vì `Date` mutable: bên ngoài lấy được object qua getter rồi gọi `se
 **08:00** ngày 1/1/1970, không phải 07:00 như nhiều người đoán. Giá trị bên trong là 0 (nửa đêm UTC), và `toString()` hiển thị theo múi giờ mặc định của máy. Múi giờ `Asia/Ho_Chi_Minh` có lịch sử thay đổi: năm 1970, Sài Gòn dùng giờ UTC+8, tới năm 1975 mới chuyển hẳn sang UTC+7. Java tra đúng lịch sử đó (demo ở trên cũng in ra 08:00). Đây là lý do nên dùng `ZoneId` thay cho một độ lệch cố định như `+07:00`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="LegacyPredict.java"
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+
+public class LegacyPredict {
+    static String show(Calendar c) {
+        return c.get(Calendar.DAY_OF_MONTH) + "/" + (c.get(Calendar.MONTH) + 1) + "/" + c.get(Calendar.YEAR);
+    }
+
+    public static void main(String[] args) {
+        Calendar c = new GregorianCalendar(2026, Calendar.MARCH, 1);
+        System.out.println(c.get(Calendar.MONTH) + " " + c.get(Calendar.DAY_OF_WEEK));   // (1)
+        LocalDate d = LocalDate.of(2026, 3, 1);
+        System.out.println(d.getMonthValue() + " " + d.getDayOfWeek().getValue());       // (2)
+        System.out.println(show(new GregorianCalendar(2026, Calendar.FEBRUARY, 31)));    // (3)
+        try {
+            LocalDate.of(2026, 2, 31);
+        } catch (DateTimeException e) {
+            System.out.println("java.time từ chối");                                     // (4)
+        }
+        Calendar end = new GregorianCalendar(2026, Calendar.JANUARY, 31);
+        end.set(Calendar.MONTH, Calendar.FEBRUARY);
+        System.out.println(show(end));                                                   // (5)
+        end = new GregorianCalendar(2026, Calendar.JANUARY, 31);
+        end.add(Calendar.MONTH, 1);
+        System.out.println(show(end));                                                   // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+2 1
+3 7
+3/3/2026
+java.time từ chối
+3/3/2026
+28/2/2026
+```
+
+- (1) Ngày 1/3/2026 là Chủ nhật. `Calendar` đếm tháng từ 0, và Chủ nhật là 1. (2) `java.time` đếm tháng từ 1, thứ Hai là 1 và Chủ nhật là 7.
+- (3) `Calendar` âm thầm đẩy ngày không tồn tại sang tháng sau. (4) `java.time` báo lỗi ngay.
+- (5) `set` chỉ đổi con số tháng thành 31/2, rồi bị đẩy sang tháng 3. (6) `add` thì lùi về ngày cuối tháng.
+</details>
+
+### 2. Sửa lỗi
+
+Hạn dùng phải là 30 ngày sau ngày mua, nhưng lại ra một ngày **trước** ngày mua.
+
+```java title="ExpiryBug.java"
+import java.time.Instant;
+
+public class ExpiryBug {
+    public static void main(String[] args) {
+        Instant bought = Instant.parse("2026-06-01T00:00:00Z");
+        Instant expiry = Instant.ofEpochMilli(bought.toEpochMilli() + 30 * 24 * 60 * 60 * 1000);
+        System.out.println("Mua: " + bought + ", hết hạn: " + expiry);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`30 * 24 * 60 * 60 * 1000` là 2.592.000.000, vượt giới hạn của `int` nên tràn thành số âm. Với 24 ngày thì vẫn đúng, nên lỗi này chỉ xuất hiện khi đổi cấu hình. Viết `30L * ...` là đủ để sửa, nhưng `plus(30, ChronoUnit.DAYS)` nói rõ ý định và không phải tự nhân.
+
+```java
+import java.time.temporal.ChronoUnit;
+
+Instant expiry = bought.plus(30, ChronoUnit.DAYS);
+```
+</details>
+
+### 3. Tự viết
+
+Thư viện cũ trả về `java.util.Date`, có thể là `null`, và có lúc thực chất là `java.sql.Date`. Viết hai hàm chuyển đổi dùng ở ranh giới.
+
+```java title="DateAdapter.java"
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
+
+public class DateAdapter {
+    static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    static LocalDate toLocalDate(Date date) { return LocalDate.MIN; }    // TODO
+    static Date toDate(LocalDate date) { return new Date(0); }           // TODO: 0 giờ theo giờ Việt Nam
+
+    static String convert(Date date) {
+        try {
+            return String.valueOf(toLocalDate(date));
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName();
+        }
+    }
+
+    public static void main(String[] args) {
+        LocalDate day = LocalDate.of(2026, 12, 25);
+        check("đổi đi rồi đổi lại", day, toLocalDate(toDate(day)));
+        check("0 giờ Việt Nam là 17 giờ UTC hôm trước", "2026-12-24T17:00:00Z", toDate(day).toInstant().toString());
+        Date lateUtc = Date.from(java.time.Instant.parse("2026-12-24T20:00:00Z"));
+        check("20 giờ UTC đã là hôm sau ở Việt Nam", day, toLocalDate(lateUtc));
+        check("null", "null", convert(null));
+        check("java.sql.Date", "2026-12-25", convert(java.sql.Date.valueOf("2026-12-25")));
+        check("null chiều ngược lại", null, toDate(null));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `Date` là một thời điểm, muốn ra ngày thì cần múi giờ.
+- `java.sql.Date.toInstant()` ném `UnsupportedOperationException`, nhưng nó có `toLocalDate()`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Truyền múi giờ rõ ràng thay vì `ZoneId.systemDefault()`, để kết quả không đổi khi triển khai lên server dùng UTC. Gom việc chuyển đổi vào một chỗ thì phần còn lại của ứng dụng chỉ thấy `java.time`.
+
+```java
+static LocalDate toLocalDate(Date date) {
+    if (date == null) return null;
+    if (date instanceof java.sql.Date sql) return sql.toLocalDate();
+    return date.toInstant().atZone(VN).toLocalDate();
+}
+
+static Date toDate(LocalDate date) {
+    return date == null ? null : Date.from(date.atStartOfDay(VN).toInstant());
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `java.util.Date` chỉ là số mili giây tính từ epoch UTC, không có múi giờ, nhưng hiển thị theo múi giờ của máy. API cũ có nhiều vấn đề: mutable và không thread-safe, tháng của `Calendar` bắt đầu từ 0, `SimpleDateFormat` không thread-safe, `java.sql.Date`/`Timestamp` kế thừa sai. Java 8 tạo ra `java.time`: immutable, thread-safe, tháng từ 1, mỗi khái niệm một kiểu riêng. Code mới chỉ dùng `java.time`, và chuyển đổi với API cũ qua `Instant`.

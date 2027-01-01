@@ -169,6 +169,138 @@ Vì String immutable: `hashCode` không bao giờ đổi nên phần tử không
 Khi nhiều thread cùng ghi vào **một** object `StringBuilder`. Các method của nó không đồng bộ, nên dữ liệu có thể bị xen lẫn hoặc hỏng. Trường hợp thường gặp, mỗi method tạo `StringBuilder` cục bộ của riêng nó, thì hoàn toàn an toàn.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="StringPredict.java"
+public class StringPredict {
+    public static void main(String[] args) {
+        String s = "  Java  ";
+        s.trim();
+        System.out.println("[" + s + "]");               // (1)
+        System.out.println("a" + null);                  // (2)
+        System.out.println("backend".substring(4, 7));   // (3)
+        System.out.println("a,b,,".split(",").length);   // (4)
+        System.out.println("banana".replace("ana", "*")); // (5)
+        System.out.println("Java".compareTo("Jazz"));    // (6)
+        StringBuilder sb = new StringBuilder("abc");
+        StringBuilder other = sb.append("d").reverse();
+        System.out.println(sb + " " + (sb == other));    // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[  Java  ]
+anull
+end
+2
+b*na
+-4
+dcba true
+```
+
+- (1) `String` là immutable. `trim()` trả về chuỗi mới, và ở đây kết quả bị bỏ đi.
+- (2) Nối chuỗi với `null` ra chữ `null`, không ném exception.
+- (3) Lấy từ vị trí 4 tới trước vị trí 7.
+- (4) `split` bỏ các phần tử rỗng ở **cuối**. Muốn giữ thì dùng `split(",", -1)`, kết quả là 4.
+- (5) Sau khi thay lần đầu ở vị trí 1, phần còn lại là `na`, không đủ để khớp lần nữa.
+- (6) Hai ký tự khác nhau đầu tiên là `v` và `z`: 118 - 122 = -4.
+- (7) `StringBuilder` là mutable. Các method sửa chính nó và trả về `this`.
+</details>
+
+### 2. Sửa lỗi
+
+Mã giảm giá đúng nhưng vẫn bị từ chối. Sửa cả hai lỗi để chấp nhận cả chữ thường và không bị lỗi khi mã là `null`.
+
+```java title="Coupon.java"
+public class Coupon {
+    static boolean isValid(String input) {
+        return input == "SALE50";
+    }
+
+    public static void main(String[] args) {
+        String fromUser = new StringBuilder("SALE").append(50).toString();   // giống dữ liệu từ form
+        System.out.println(isValid(fromUser) + " (mong đợi true)");
+        System.out.println(isValid("sale50") + " (mong đợi true)");
+        System.out.println(isValid(null) + " (mong đợi false)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Chuỗi tạo lúc chạy không nằm trong pool nên `==` cho `false` dù nội dung giống nhau. Đặt hằng số ở vế trái để không bị `NullPointerException` khi `input` là `null`.
+
+```java
+return "SALE50".equalsIgnoreCase(input);
+```
+</details>
+
+### 3. Tự viết
+
+Kiểm tra chuỗi đối xứng (đọc xuôi hay ngược đều giống nhau). Bỏ qua hoa thường, khoảng trắng và dấu câu. Không tạo chuỗi đảo ngược, chỉ dùng hai chỉ số.
+
+```java title="Palindrome.java"
+public class Palindrome {
+    static boolean isPalindrome(String s) {
+        return false;    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("level", true, isPalindrome("level"));
+        check("java", false, isPalindrome("java"));
+        check("hoa thường và dấu câu", true, isPalindrome("A man, a plan, a canal: Panama"));
+        check("chuỗi rỗng", true, isPalindrome(""));
+        check("chỉ có dấu câu", true, isPalindrome("?!"));
+        check("số", true, isPalindrome("12 3 21"));
+        check("lệch một ký tự", false, isPalindrome("abca"));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Một chỉ số đi từ đầu, một chỉ số đi từ cuối, gặp nhau ở giữa.
+- `Character.isLetterOrDigit` cho biết ký tự có cần bỏ qua không.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Cách này không tạo thêm object nào và dừng ngay khi gặp cặp khác nhau.
+
+```java
+int left = 0, right = s.length() - 1;
+while (left < right) {
+    char a = s.charAt(left), b = s.charAt(right);
+    if (!Character.isLetterOrDigit(a)) {
+        left++;
+    } else if (!Character.isLetterOrDigit(b)) {
+        right--;
+    } else {
+        if (Character.toLowerCase(a) != Character.toLowerCase(b)) return false;
+        left++;
+        right--;
+    }
+}
+return true;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > String là immutable: mọi thao tác "sửa" đều tạo object mới. Nhờ vậy String an toàn đa luồng, cache được hashCode và dùng chung được trong String pool. Literal được đưa vào pool, còn `new String` luôn tạo object mới, nên phải so sánh nội dung bằng `equals`. Nối chuỗi trong vòng lặp thì dùng `StringBuilder`. `StringBuffer` là bản đồng bộ, gần như không còn dùng.

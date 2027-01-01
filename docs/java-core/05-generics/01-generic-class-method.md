@@ -182,6 +182,156 @@ Vì với `<T>` không có giới hạn, trình biên dịch chỉ biết `T` l�
 `List<Object>` vẫn được kiểm tra kiểu: nó chứa được mọi object, nhưng bạn không gán được `List<String>` vào biến `List<Object>`. Raw type `List` tắt hẳn kiểm tra: gán được mọi loại list vào, và trình biên dịch chỉ cảnh báo, dẫn tới `ClassCastException` lúc chạy.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="InferPredict.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class InferPredict {
+    static <T> T pick(T a, T b) { return b; }
+    static <T> List<T> listOf(T a, T b) { return new ArrayList<>(List.of(a, b)); }
+    static <T extends Comparable<T>> boolean bigger(T a, T b) { return a.compareTo(b) > 0; }
+    static String kind(Object o) { return o.getClass().getSimpleName(); }
+
+    public static void main(String[] args) {
+        System.out.println(kind(pick(1, 2.5)));                  // (1)
+        System.out.println(kind(pick("a", 'b')));                // (2)
+        System.out.println(bigger("b", "a"));                    // (3)
+        System.out.println(bigger("10", "9"));                   // (4)
+        var mixed = listOf(1, "hai");
+        mixed.set(0, mixed.get(1));
+        System.out.println(mixed);                               // (5)
+        System.out.println(InferPredict.<Object>pick("x", 5));   // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Double
+Character
+true
+false
+[hai, hai]
+5
+```
+
+- (1), (2) Khi hai tham số khác kiểu, `T` được suy luận thành kiểu chung gần nhất, không bị lỗi. Object thật thì vẫn giữ nguyên kiểu: `Double` và `Character`.
+- (4) So sánh chuỗi theo từng ký tự, `'1' < '9'`, nên `"10"` nhỏ hơn `"9"`.
+- (5) `T` là kiểu chung của `Integer` và `String`, nên gán chuỗi vào vị trí của số là hợp lệ. Kiểu suy luận ra có thể rộng hơn bạn nghĩ.
+- (6) Có thể chỉ định `T` bằng tay, đặt trước tên method.
+
+Gọi `bigger(1, "a")` thì lỗi biên dịch: không có `T` nào vừa chứa cả hai vừa là `Comparable<T>`.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình lỗi ở dòng tính tổng, nhưng nguyên nhân nằm ở chỗ khác. Sửa để trình biên dịch tự tìm ra lỗi, rồi sửa dữ liệu sai.
+
+```java title="RawTypeBug.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class RawTypeBug {
+    static void addDefaults(List prices) {
+        prices.add(10_000);
+        prices.add("20_000");
+    }
+
+    public static void main(String[] args) {
+        List<Integer> prices = new ArrayList<>();
+        addDefaults(prices);
+        int total = 0;
+        for (Integer p : prices) total += p;
+        System.out.println("Tổng: " + total);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Tham số `List` là raw type nên trình biên dịch không kiểm tra gì, chỉ cảnh báo `unchecked`. Chuỗi lọt vào `List<Integer>`, và lỗi `ClassCastException` nổ ra ở nơi **đọc**. Khai báo `List<Integer>` thì dòng `add("20_000")` lỗi biên dịch ngay.
+
+```java
+static void addDefaults(List<Integer> prices) {
+    prices.add(10_000);
+    prices.add(20_000);
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `Result<T>` chứa kết quả hoặc thông báo lỗi. `map` chỉ biến đổi khi thành công, `flatMap` nối với một bước có thể thất bại.
+
+```java title="ResultDemo.java"
+import java.util.function.Function;
+
+public class ResultDemo {
+    record Result<T>(T value, String error) {
+        static <T> Result<T> ok(T value) { return new Result<>(value, null); }
+        static <T> Result<T> fail(String error) { return new Result<>(null, error); }
+
+        <R> Result<R> map(Function<T, R> f) { return fail("TODO"); }
+        <R> Result<R> flatMap(Function<T, Result<R>> f) { return fail("TODO"); }
+        T orElse(T other) { return other; }    // TODO
+    }
+
+    static Result<Integer> parse(String s) {
+        return s.matches("\\d{1,9}") ? Result.ok(Integer.parseInt(s)) : Result.fail("không phải số: " + s);
+    }
+
+    static Result<Integer> half(int n) {
+        return n % 2 == 0 ? Result.ok(n / 2) : Result.fail("số lẻ: " + n);
+    }
+
+    public static void main(String[] args) {
+        check("map khi thành công", Result.ok("<12>"), parse("12").map(n -> "<" + n + ">"));
+        check("map giữ nguyên lỗi", Result.fail("không phải số: x"), parse("x").map(n -> n + 1));
+        check("flatMap thành công", Result.ok(6), parse("12").flatMap(ResultDemo::half));
+        check("flatMap thất bại ở bước hai", Result.fail("số lẻ: 7"), parse("7").flatMap(ResultDemo::half));
+        check("orElse khi thành công", 12, parse("12").orElse(0));
+        check("orElse khi lỗi", 0, parse("x").orElse(0));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `map` có tham số kiểu riêng là `<R>`, vì kết quả có thể khác kiểu ban đầu.
+- `flatMap` không bọc thêm lớp `Result`, vì hàm truyền vào đã trả về `Result`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`Optional` và `CompletableFuture` cũng có cặp này: `map`/`flatMap`, và `thenApply`/`thenCompose`.
+
+```java
+<R> Result<R> map(Function<T, R> f) {
+    return error == null ? ok(f.apply(value)) : fail(error);
+}
+<R> Result<R> flatMap(Function<T, Result<R>> f) {
+    return error == null ? f.apply(value) : fail(error);
+}
+T orElse(T other) { return error == null ? value : other; }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Generics đưa thông tin kiểu vào code để trình biên dịch kiểm tra, nhờ đó lỗi được phát hiện lúc biên dịch thay vì `ClassCastException` lúc chạy, và không cần ép kiểu. Có thể khai báo tham số kiểu cho class, interface hoặc riêng cho method (đặt `<T>` trước kiểu trả về). Bounded type như `<T extends Comparable<T>>` cho phép gọi method của kiểu giới hạn. Không dùng kiểu nguyên thủy hay raw type, và tham số kiểu của class không dùng được trong thành phần static.

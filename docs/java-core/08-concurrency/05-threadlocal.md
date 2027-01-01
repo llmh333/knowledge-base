@@ -93,6 +93,174 @@ Không. `ThreadLocal` tránh race condition bằng cách **không chia sẻ**: m
 Mặc định là không, vì `@Async` chạy trên thread khác, mà ngữ cảnh bảo mật nằm trong `ThreadLocal` của thread xử lý request. Cần cấu hình truyền ngữ cảnh (ví dụ `DelegatingSecurityContextAsyncTaskExecutor` hoặc chế độ `MODE_INHERITABLETHREADLOCAL`).
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="LocalPredict.java"
+public class LocalPredict {
+    static final ThreadLocal<Integer> COUNT = ThreadLocal.withInitial(() -> 100);
+    static final ThreadLocal<String> NAME = new ThreadLocal<>();
+    static final InheritableThreadLocal<String> ROLE = new InheritableThreadLocal<>();
+
+    static void show(String tag) {
+        System.out.println(tag + " " + COUNT.get() + " " + NAME.get() + " " + ROLE.get());
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        COUNT.set(COUNT.get() + 1);
+        NAME.set("an");
+        ROLE.set("admin");
+        show("main:");                         // (1)
+        Thread t = new Thread(() -> {
+            show("con:");                      // (2)
+            COUNT.set(5);
+            ROLE.set("khách");
+        });
+        t.start();
+        t.join();
+        show("main:");                         // (3)
+        COUNT.remove();
+        NAME.remove();
+        show("main:");                         // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+main: 101 an admin
+con: 100 null admin
+main: 101 an admin
+main: 100 null admin
+```
+
+- (2) Thread con có bản riêng: `COUNT` bắt đầu lại từ giá trị khởi tạo, `NAME` chưa có. Chỉ `InheritableThreadLocal` được chép từ thread cha lúc thread con được **tạo**.
+- (3) Thread con sửa bản của nó, `main` không bị ảnh hưởng.
+- (4) Sau `remove()`, lần `get()` tiếp theo tính lại giá trị khởi tạo.
+</details>
+
+### 2. Sửa lỗi
+
+Tên người dùng được đặt ở thread nhận request, nhưng việc chạy nền lại ghi log là `null`.
+
+```java title="LostContext.java"
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class LostContext {
+    static final ThreadLocal<String> USER = new ThreadLocal<>();
+
+    static void sendEmail() { System.out.println("Gửi email thay cho: " + USER.get()); }
+
+    public static void main(String[] args) throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(1)) {
+            USER.set("an");
+            pool.submit(LostContext::sendEmail).get();
+            USER.remove();
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`ThreadLocal` gắn với thread, mà việc này chạy trên thread khác. Phải đọc giá trị ở thread gọi, rồi đặt lại ở thread chạy, và dọn khi xong. Dùng `InheritableThreadLocal` không giải quyết được với thread pool, vì giá trị chỉ được chép lúc tạo thread, không phải lúc giao việc.
+
+```java
+String user = USER.get();          // đọc ở thread gọi
+pool.submit(() -> {
+    USER.set(user);                // đặt lại ở thread chạy
+    try {
+        sendEmail();
+    } finally {
+        USER.remove();
+    }
+}).get();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `RequestContext` dùng với try-with-resources: tự dọn khi kết thúc, và khi lồng nhau thì khôi phục giá trị bên ngoài.
+
+```java title="ContextDemo.java"
+public class ContextDemo {
+    static final class RequestContext implements AutoCloseable {
+        private static final ThreadLocal<RequestContext> CURRENT = new ThreadLocal<>();
+        private final String user;
+        private final RequestContext previous;
+
+        private RequestContext(String user, RequestContext previous) {
+            this.user = user;
+            this.previous = previous;
+        }
+        static RequestContext open(String user) { return new RequestContext(user, null); }   // TODO
+        static String user() { return ""; }                                                  // TODO: "ẩn danh" khi chưa có
+        @Override public void close() { }                                                    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("chưa mở", "ẩn danh", RequestContext.user());
+        try (RequestContext a = RequestContext.open("an")) {
+            check("đang mở", "an", RequestContext.user());
+            try (RequestContext b = RequestContext.open("hệ thống")) {
+                check("lồng bên trong", "hệ thống", RequestContext.user());
+            }
+            check("khôi phục giá trị ngoài", "an", RequestContext.user());
+        }
+        check("đã dọn", "ẩn danh", RequestContext.user());
+        try (RequestContext c = RequestContext.open("lỗi")) {
+            throw new IllegalStateException();
+        } catch (IllegalStateException e) {
+            check("vẫn dọn khi có exception", "ẩn danh", RequestContext.user());
+        }
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Khi `open`, nhớ lại context đang có. Khi `close`, đặt lại nó, hoặc `remove()` nếu trước đó không có gì.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Bên gọi không thể quên dọn, vì try-with-resources làm thay. Đây cũng là ý tưởng của `ScopedValue` trong các bản Java mới.
+
+```java
+private RequestContext(String user, RequestContext previous) {
+    this.user = user;
+    this.previous = previous;
+}
+static RequestContext open(String user) {
+    RequestContext ctx = new RequestContext(user, CURRENT.get());
+    CURRENT.set(ctx);
+    return ctx;
+}
+static String user() {
+    RequestContext ctx = CURRENT.get();
+    return ctx == null ? "ẩn danh" : ctx.user;
+}
+@Override public void close() {
+    if (previous == null) CURRENT.remove();
+    else CURRENT.set(previous);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `ThreadLocal` cho mỗi thread một bản sao riêng của biến. Dữ liệu thực ra nằm trong map của chính object `Thread`. Dùng để lưu ngữ cảnh request (user, transaction, request id cho log), và Spring dùng nó cho `SecurityContextHolder` và quản lý transaction. Với thread pool, thread được dùng lại, nên phải gọi `remove()` trong `finally` để tránh rò rỉ dữ liệu sang request khác và rò rỉ bộ nhớ.

@@ -123,6 +123,135 @@ Mặc định các lượng từ `*`, `+`, `{n,m}` là **greedy** (tham lam): kh
 Không. `Matcher` giữ trạng thái (vị trí tìm, kết quả nhóm) nên không thread-safe. Khai báo `Pattern` là `static final`, và mỗi lần cần thì tạo `Matcher` mới bằng `pattern.matcher(text)`, việc này rất rẻ.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="RegexPredict.java"
+import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class RegexPredict {
+    public static void main(String[] args) {
+        System.out.println(Arrays.toString("a,b,,c,,".split(",")));          // (1)
+        System.out.println(Arrays.toString("a,b,,c,,".split(",", -1)));      // (2)
+        System.out.println("192.168.1.1".split(".").length);                 // (3)
+        System.out.println("aaa".replaceAll("a*", "x"));                     // (4)
+        System.out.println("abc".matches("b") + " " + "abc".matches(".*b.*")); // (5)
+        System.out.println("giá 15k, 200k".replaceAll("(\\d+)k", "$1.000"));  // (6)
+        Matcher m = Pattern.compile("(a)|(b)").matcher("b");
+        m.find();
+        System.out.println(m.group(0) + " " + m.group(1) + " " + m.group(2)); // (7)
+        System.out.println("Mật khẩu1".matches("(?=.*\\d)(?=.*[A-Z]).{8,}")); // (8)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[a, b, , c]
+[a, b, , c, , ]
+0
+xx
+false true
+giá 15.000, 200.000
+b null b
+true
+```
+
+- (1) `split` bỏ các phần rỗng ở **cuối**, nhưng giữ ở giữa. (2) Thêm `-1` thì giữ tất cả. Đọc CSV mà quên `-1` sẽ thiếu cột.
+- (3) `.` khớp mọi ký tự nên mọi phần đều rỗng, và bị bỏ hết. Viết `split("\\.")`.
+- (4) `a*` khớp `aaa`, rồi khớp thêm một chuỗi rỗng ở cuối.
+- (7) Nhóm không tham gia vào kết quả thì là `null`.
+- (8) `(?=...)` kiểm tra mà không tiêu thụ ký tự, nên ghép được nhiều điều kiện.
+</details>
+
+### 2. Sửa lỗi
+
+Đổi chuỗi tiền `"1.250.000"` thành số nhưng báo lỗi.
+
+```java title="ParseMoney.java"
+public class ParseMoney {
+    static long parse(String s) {
+        return Long.parseLong(s.replaceAll(".", ""));
+    }
+
+    public static void main(String[] args) {
+        System.out.println(parse("1.250.000"));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Tham số đầu của `replaceAll` là **regex**, nên `.` khớp mọi ký tự và xóa sạch chuỗi. `replace` thì thay chuỗi thường, và dù không có chữ "All" trong tên, nó vẫn thay **mọi** chỗ. Không cần regex thì dùng `replace`.
+
+```java
+return Long.parseLong(s.replace(".", ""));
+```
+</details>
+
+### 3. Tự viết
+
+Viết `render`: thay `{ten}` trong mẫu bằng giá trị trong map. Key không có thì giữ nguyên. Giá trị chứa `$` hoặc `\` vẫn phải đúng.
+
+```java title="TemplateRender.java"
+import java.util.Map;
+
+public class TemplateRender {
+    static String render(String template, Map<String, String> values) {
+        return template;    // TODO
+    }
+
+    public static void main(String[] args) {
+        Map<String, String> v = Map.of("ten", "An", "gia", "$5", "duong_dan", "C:\\tmp", "a", "{ten}");
+        check("một chỗ", "Chào An!", render("Chào {ten}!", v));
+        check("nhiều chỗ", "An và An", render("{ten} và {ten}", v));
+        check("giá trị có dấu $", "Giá $5", render("Giá {gia}", v));
+        check("giá trị có dấu \\", "Mở C:\\tmp", render("Mở {duong_dan}", v));
+        check("không có key thì giữ nguyên", "Gửi {khac}", render("Gửi {khac}", v));
+        check("không thay lồng nhau", "{ten}", render("{a}", v));
+        check("không có gì để thay", "a { b } {}", render("a { b } {}", v));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `Matcher.replaceAll` có bản nhận một hàm: từ kết quả khớp trả về chuỗi thay thế.
+- `Matcher.quoteReplacement` vô hiệu hóa `$` và `\` trong chuỗi thay thế.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Duyệt mẫu **một lần** nên giá trị chứa `{ten}` không bị thay tiếp. Cách viết vòng lặp `template.replace("{" + key + "}", value)` cho từng key thì bị, và kết quả còn phụ thuộc thứ tự của map.
+
+```java
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
+
+static String render(String template, Map<String, String> values) {
+    return PLACEHOLDER.matcher(template).replaceAll(r ->
+            Matcher.quoteReplacement(values.getOrDefault(r.group(1), r.group())));
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `Pattern` là regex đã biên dịch, thread-safe, nên khai báo `static final` và dùng lại. `Matcher` có trạng thái, không thread-safe, tạo mới mỗi lần dùng. `matches()` khớp cả chuỗi, `find()` tìm từng đoạn, `lookingAt()` khớp từ đầu chuỗi. Dùng nhóm `(...)` và nhóm có tên `(?<name>...)` để lấy từng phần, `$1` trong chuỗi thay thế. Lượng từ mặc định là greedy, thêm `?` để thành lazy. `String.matches` biên dịch lại regex mỗi lần gọi. Dùng `Pattern.quote` cho dữ liệu người dùng, và tránh lượng từ lồng nhau để không bị ReDoS.

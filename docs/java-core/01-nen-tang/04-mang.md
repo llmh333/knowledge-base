@@ -5,6 +5,13 @@ description: Mảng trong bộ nhớ, kích thước cố định, mảng nhiề
 tags: [java-core]
 ---
 
+## Câu hỏi tự hỏi
+
+- Mảng `int[]` nằm ở stack hay heap? Vì sao truy cập theo chỉ số luôn nhanh?
+- Vì sao không thêm được phần tử vào mảng đã tạo?
+- Copy mảng bằng `clone()` hay `Arrays.copyOf` có tạo ra bản sao hoàn toàn độc lập không?
+- Khi nào dùng mảng, khi nào dùng `ArrayList`?
+
 ## Bản chất: Mảng là object nằm trên heap
 
 Mảng là **object**, kể cả mảng `int[]`. Biến mảng chỉ giữ địa chỉ, còn các phần tử nằm **liền nhau** trên heap. Nhờ nằm liền nhau, truy cập phần tử thứ `i` chỉ cần tính `địa chỉ đầu + i × kích thước phần tử`, nên luôn là **O(1)**.
@@ -116,6 +123,142 @@ Trong code nghiệp vụ, mặc định dùng `List`. Dùng mảng khi kích th�
 <summary>Truyền mảng vào một method, trong method gán arr[0] = 99, bên ngoài có thấy thay đổi không?</summary>
 
 Có. Java truyền tham trị, nhưng giá trị được truyền là **địa chỉ** của mảng. Method và bên gọi cùng trỏ tới một object mảng, nên sửa phần tử thì cả hai đều thấy. Còn nếu trong method gán `arr = new int[3]` thì bên ngoài không bị ảnh hưởng.
+</details>
+
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ArrayPredict.java"
+import java.util.Arrays;
+
+public class ArrayPredict {
+    static void reset(int[] arr) {
+        arr[0] = 0;
+        arr = new int[]{9, 9, 9};
+    }
+
+    public static void main(String[] args) {
+        int[] a = {1, 2, 3};
+        int[] b = a;
+        b[1] = 20;
+        System.out.println(Arrays.toString(a));          // (1)
+        reset(a);
+        System.out.println(Arrays.toString(a));          // (2)
+        int[] c = Arrays.copyOf(a, 5);
+        System.out.println(Arrays.toString(c));          // (3)
+        int[] sorted = {1, 3, 5, 7};
+        System.out.println(Arrays.binarySearch(sorted, 4)); // (4)
+        boolean[][] grid = new boolean[2][3];
+        System.out.println(grid.length + " " + grid[0].length + " " + grid[1][2]); // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[1, 20, 3]
+[0, 20, 3]
+[0, 20, 3, 0, 0]
+-3
+2 3 false
+```
+
+- (1) `b = a` chỉ chép địa chỉ. Cả hai biến cùng trỏ tới một mảng.
+- (2) `arr[0] = 0` sửa mảng chung nên bên ngoài thấy. `arr = new int[]` chỉ đổi biến `arr` của method.
+- (3) `copyOf` dài hơn mảng gốc thì phần thừa nhận giá trị mặc định 0.
+- (4) Không tìm thấy thì trả về `-(vị trí chèn) - 1`. Số 4 phải chèn ở vị trí 2, nên ra -3.
+- (5) 2 hàng, 3 cột, giá trị mặc định là `false`.
+</details>
+
+### 2. Sửa lỗi
+
+Hàm này phải trả về bảng mới và giữ nguyên bảng gốc, nhưng bảng gốc vẫn bị đổi.
+
+```java title="GridCopy.java"
+import java.util.Arrays;
+
+public class GridCopy {
+    static int[][] withCell(int[][] grid, int row, int col, int value) {
+        int[][] copy = grid.clone();
+        copy[row][col] = value;
+        return copy;
+    }
+
+    public static void main(String[] args) {
+        int[][] board = {{0, 0}, {0, 0}};
+        int[][] next = withCell(board, 0, 1, 7);
+        System.out.println("Bảng mới: " + Arrays.deepToString(next));
+        System.out.println("Bảng gốc: " + Arrays.deepToString(board) + " (mong đợi toàn 0)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Mảng hai chiều là mảng của các mảng. `clone()` chỉ chép lớp ngoài, tức là chép địa chỉ của từng hàng, nên hai bảng dùng chung các hàng. Phải `clone()` cả từng hàng.
+
+```java
+int[][] copy = new int[grid.length][];
+for (int i = 0; i < grid.length; i++) {
+    copy[i] = grid[i].clone();
+}
+```
+</details>
+
+### 3. Tự viết
+
+Xoay mảng sang phải `k` vị trí và trả về mảng mới. Ví dụ xoay `[1, 2, 3, 4, 5]` sang phải 2 vị trí được `[4, 5, 1, 2, 3]`.
+
+```java title="RotateArray.java"
+import java.util.Arrays;
+
+public class RotateArray {
+    static int[] rotate(int[] arr, int k) {
+        return arr;    // TODO
+    }
+
+    public static void main(String[] args) {
+        int[] a = {1, 2, 3, 4, 5};
+        check("xoay 2", "[4, 5, 1, 2, 3]", Arrays.toString(rotate(a, 2)));
+        check("xoay 0", "[1, 2, 3, 4, 5]", Arrays.toString(rotate(a, 0)));
+        check("xoay đủ một vòng", "[1, 2, 3, 4, 5]", Arrays.toString(rotate(a, 5)));
+        check("xoay hơn một vòng", "[5, 1, 2, 3, 4]", Arrays.toString(rotate(a, 6)));
+        check("mảng rỗng", "[]", Arrays.toString(rotate(new int[0], 3)));
+        check("mảng gốc giữ nguyên", "[1, 2, 3, 4, 5]", Arrays.toString(a));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Phần tử ở vị trí `i` sẽ chuyển tới vị trí nào? Nếu vượt cuối mảng thì quay lại đầu: dùng `%`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Với mảng rỗng, vòng lặp không chạy lần nào nên phép `% n` với `n = 0` không bao giờ xảy ra.
+
+```java
+int n = arr.length;
+int[] result = new int[n];
+for (int i = 0; i < n; i++) {
+    result[(i + k) % n] = arr[i];
+}
+return result;
+```
 </details>
 
 ## Tóm tắt 30 giây

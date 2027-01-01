@@ -177,6 +177,148 @@ Không. Trình biên dịch chỉ biết list chứa "một kiểu con nào đó
 Để sắp xếp được những class mà chỉ **lớp cha** của nó cài đặt `Comparable`. Ví dụ `java.sql.Timestamp` kế thừa `Date`, và `Date` cài đặt `Comparable<Date>` chứ không phải `Comparable<Timestamp>`. Nếu chỉ viết `T extends Comparable<T>`, list `Timestamp` sẽ không sắp xếp được.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Những dòng nào **không** biên dịch được?
+
+```java title="WildcardPredict.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class WildcardPredict {
+    void test(List<? extends Number> out, List<? super Integer> in, List<?> any) {
+        Number a = out.get(0);                          // (1)
+        out.add(5);                                     // (2)
+        in.add(5);                                      // (3)
+        Integer b = in.get(0);                          // (4)
+        Object c = in.get(0);                           // (5)
+        any.add("x");                                   // (6)
+        int size = any.size();                          // (7)
+        List<Number> d = new ArrayList<Integer>();      // (8)
+        List<? extends Number> e = new ArrayList<Integer>(); // (9)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+Bốn dòng lỗi là (2), (4), (6) và (8). Đây là các lỗi `javac` báo:
+
+```text
+WildcardPredict.java:7: error: incompatible types: int cannot be converted to CAP#1
+WildcardPredict.java:9: error: incompatible types: CAP#1 cannot be converted to Integer
+WildcardPredict.java:11: error: incompatible types: String cannot be converted to CAP#1
+WildcardPredict.java:13: error: incompatible types: ArrayList<Integer> cannot be converted to List<Number>
+```
+
+- (2) `out` có thể là `List<Double>`, nên không thêm `Integer` vào được.
+- (4) `in` có thể là `List<Object>`, nên lấy ra chỉ chắc chắn là `Object`, như dòng (5).
+- (6) Không biết kiểu phần tử thì không thêm được gì, trừ `null`.
+- (8) Generics là invariant: `List<Integer>` không phải `List<Number>`. (9) Wildcard mở ra khả năng đó.
+</details>
+
+### 2. Sửa lỗi
+
+`addAll` không nhận danh sách `Integer` và không ghi được vào `List<Object>`. Sửa chữ ký, không sửa `main`.
+
+```java title="AddAllBug.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class AddAllBug {
+    static void addAll(List<Number> source, List<Number> target) {
+        for (Number n : source) target.add(n);
+    }
+
+    public static void main(String[] args) {
+        List<Object> all = new ArrayList<>();
+        addAll(List.of(1, 2), all);
+        List<Double> prices = List.of(3.5);
+        addAll(prices, all);
+        System.out.println(all);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`source` chỉ để đọc nên là **P**roducer: `extends`. `target` chỉ để ghi nên là **C**onsumer: `super`. Thân method không đổi.
+
+```java
+static void addAll(List<? extends Number> source, List<? super Number> target) {
+    for (Number n : source) target.add(n);
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `mergeSorted` trộn hai danh sách đã sắp xếp thành một. Chữ ký phải đủ rộng để `main` biên dịch được.
+
+```java title="MergeSorted.java"
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class MergeSorted {
+    record Animal(String name) { }
+
+    // TODO: nới lỏng ba tham số bằng wildcard, rồi viết thân method
+    static <T> List<T> mergeSorted(List<? extends T> a, List<? extends T> b, Comparator<? super T> cmp) {
+        return new ArrayList<>();
+    }
+
+    public static void main(String[] args) {
+        List<Integer> ints = List.of(1, 4, 9);
+        List<Double> doubles = List.of(2.5, 4.0);
+        List<Number> numbers = mergeSorted(ints, doubles, Comparator.comparingDouble(Number::doubleValue));
+        check("trộn Integer và Double", "[1, 2.5, 4, 4.0, 9]", numbers.toString());
+
+        Comparator<Object> byText = Comparator.comparing(Object::toString);
+        List<Animal> animals = mergeSorted(List.of(new Animal("a"), new Animal("c")),
+                List.of(new Animal("b")), byText);
+        check("dùng Comparator<Object> cho Animal", 3, animals.size());
+        check("một bên rỗng", List.of(1, 4, 9), mergeSorted(ints, List.<Integer>of(), Comparator.naturalOrder()));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Hai chỉ số, mỗi lần lấy phần tử nhỏ hơn. Khi một bên hết thì chép nốt bên kia.
+- Dùng `<= 0` để phần tử của `a` đứng trước khi bằng nhau.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Hai danh sách là nguồn đọc nên dùng `? extends T`. Comparator **nhận vào** các `T` nên là consumer: `? super T`. `List.sort` trong JDK cũng khai báo `Comparator<? super E>`.
+
+```java
+static <T> List<T> mergeSorted(List<? extends T> a, List<? extends T> b, Comparator<? super T> cmp) {
+    List<T> result = new ArrayList<>(a.size() + b.size());
+    int i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (cmp.compare(a.get(i), b.get(j)) <= 0) result.add(a.get(i++));
+        else result.add(b.get(j++));
+    }
+    while (i < a.size()) result.add(a.get(i++));
+    while (j < b.size()) result.add(b.get(j++));
+    return result;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Generics là invariant: `List<Integer>` không phải `List<Number>`, để tránh thêm nhầm kiểu vào list. Mảng thì ngược lại, covariant, nên lỗi chỉ lộ ra lúc chạy với `ArrayStoreException`. Wildcard nới lỏng điều này: `? extends T` để đọc (producer), `? super T` để ghi (consumer). Đó là nguyên tắc PECS, giải thích chữ ký của `Collections.copy` và `List.sort`. Không dùng wildcard cho kiểu trả về.

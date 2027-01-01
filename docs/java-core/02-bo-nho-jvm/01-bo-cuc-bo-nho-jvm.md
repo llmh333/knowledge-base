@@ -218,6 +218,133 @@ Vì giới hạn của container áp dụng cho **toàn bộ process**, không r
 Mỗi phần tử `List<Integer>` là một tham chiếu (4 byte) trỏ tới một object `Integer` (16 byte), còn `int[]` chỉ lưu thẳng 4 byte mỗi phần tử. Ngoài ra object `Integer` nằm rải rác trên heap nên truy cập chậm hơn.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Sau mỗi dòng in, có bao nhiêu object `Box` đã được tạo trên heap?
+
+```java title="BoxCount.java"
+public class BoxCount {
+    static class Box {
+        static int created = 0;
+        Box inner;
+        Box() { created++; }
+    }
+
+    static void fill(Box[] arr) {
+        for (int i = 0; i < arr.length; i++) arr[i] = new Box();
+    }
+
+    public static void main(String[] args) {
+        Box[] shelf = new Box[3];
+        System.out.println(Box.created);        // (1)
+        Box a = new Box();
+        Box b = a;
+        System.out.println(Box.created);        // (2)
+        a.inner = new Box();
+        System.out.println(b.inner == null);    // (3)
+        fill(shelf);
+        shelf[0] = shelf[1];
+        System.out.println(Box.created);        // (4)
+        System.out.println(shelf[0] == shelf[1]); // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+0
+1
+false
+5
+true
+```
+
+- (1) `new Box[3]` chỉ tạo **một** object mảng chứa 3 tham chiếu `null`, chưa có `Box` nào.
+- (2) `b = a` chép địa chỉ từ ô nhớ này sang ô nhớ khác trên stack, không tạo object.
+- (3) `a` và `b` cùng trỏ một object, nên `b.inner` chính là `a.inner`.
+- (4) Thêm 1 object `inner` và 3 object trong `fill`: 2 + 3 = 5. Gán `shelf[0] = shelf[1]` không tạo thêm gì.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình giữ 10 triệu điểm số và hết bộ nhớ khi chạy bằng `java -Xmx64m Scores.java`. Sửa để chạy được với đúng giới hạn đó.
+
+```java title="Scores.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class Scores {
+    public static void main(String[] args) {
+        int n = 10_000_000;
+        long sum = 0;
+        List<Integer> scores = new ArrayList<>();
+        for (int i = 0; i < n; i++) scores.add(i);
+        for (Integer s : scores) sum += s;
+        System.out.println("Tổng: " + sum);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Mỗi phần tử của `List<Integer>` tốn khoảng 20 byte: 4 byte tham chiếu và 16 byte cho object `Integer`. 10 triệu phần tử cần khoảng 200 MB. Mảng `int[]` chỉ tốn 4 byte mỗi phần tử, tổng cộng khoảng 40 MB.
+
+```java
+int[] scores = new int[n];
+for (int i = 0; i < n; i++) scores[i] = i;
+for (int s : scores) sum += s;
+```
+</details>
+
+### 3. Tự viết
+
+Viết hàm ước lượng kích thước một mảng trên heap. Với JVM 64 bit mặc định: phần đầu 16 byte, cộng dữ liệu, rồi làm tròn lên bội số của 8.
+
+```java title="ArraySize.java"
+public class ArraySize {
+    static long arrayBytes(int elementSize, int length) {
+        return 0;    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("int[0]", 16L, arrayBytes(4, 0));
+        check("int[1]", 24L, arrayBytes(4, 1));
+        check("int[2]", 24L, arrayBytes(4, 2));
+        check("byte[9]", 32L, arrayBytes(1, 9));
+        check("long[1_000_000]", 8_000_016L, arrayBytes(8, 1_000_000));
+        check("long[1 tỷ] không bị tràn số", 8_000_000_016L, arrayBytes(8, 1_000_000_000));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Làm tròn lên bội số của 8: cộng 7, chia nguyên cho 8, nhân lại với 8.
+- Coi chừng `elementSize * length` tràn `int`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`int[1]` tốn 24 byte để chứa 4 byte dữ liệu. Vì vậy nhiều mảng nhỏ tốn bộ nhớ hơn hẳn một mảng lớn.
+
+```java
+long raw = 16 + (long) elementSize * length;
+return (raw + 7) / 8 * 8;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > JVM chia bộ nhớ thành vùng riêng của mỗi thread (program counter, stack, native stack) và vùng chung (heap, metaspace, code cache), cộng với direct memory ngoài heap. Biến cục bộ ở stack, mọi object và biến static ở heap, thông tin về class ở metaspace (dùng bộ nhớ native, thay PermGen từ Java 8). `-Xms` và `-Xmx` chỉ điều khiển heap, còn process thật dùng nhiều hơn, nên trong container phải chừa chỗ cho các vùng còn lại.

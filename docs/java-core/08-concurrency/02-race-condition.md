@@ -141,6 +141,193 @@ Không. Từng method đơn lẻ của `ConcurrentHashMap` là thread-safe, như
 Không. `volatile` chỉ đảm bảo các thread **thấy** giá trị mới nhất, không làm ba bước đọc, cộng, ghi thành một khối. Cần `synchronized` hoặc `AtomicInteger`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Hai thread cùng chạy `count++` **hai lần**, `count` bắt đầu từ 0. Kết quả cuối có thể là những số nào? Chương trình dưới đây thử mọi cách xen kẽ, với `count++` gồm hai bước: đọc, rồi ghi.
+
+```java title="Interleavings.java"
+import java.util.TreeSet;
+
+public class Interleavings {
+    static final TreeSet<Integer> results = new TreeSet<>();
+
+    /** stepA, stepB: số bước mỗi thread đã làm. regA, regB: giá trị mỗi thread đã đọc. */
+    static void explore(int stepA, int regA, int stepB, int regB, int count) {
+        if (stepA == 4 && stepB == 4) {
+            results.add(count);
+            return;
+        }
+        if (stepA < 4) {
+            if (stepA % 2 == 0) explore(stepA + 1, count, stepB, regB, count);   // A đọc
+            else explore(stepA + 1, regA, stepB, regB, regA + 1);                // A ghi
+        }
+        if (stepB < 4) {
+            if (stepB % 2 == 0) explore(stepA, regA, stepB + 1, count, count);   // B đọc
+            else explore(stepA, regA, stepB + 1, regB, regB + 1);                // B ghi
+        }
+    }
+
+    public static void main(String[] args) {
+        explore(0, 0, 0, 0, 0);
+        System.out.println("Các kết quả có thể: " + results);
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Các kết quả có thể: [2, 3, 4]
+```
+
+- 4: hai thread không xen vào nhau.
+- 3: một lần tăng bị mất.
+- 2: cả hai cùng đọc 0 và cùng ghi 1, rồi cùng đọc 1 và cùng ghi 2. Mất một nửa số lần tăng.
+- Không bao giờ nhiều hơn 4, và cũng không thể là 0.
+
+Test chạy ra 4 mười lần liên tiếp không chứng minh được gì: cách xen kẽ xấu vẫn có thể xảy ra ở lần thứ mười một.
+</details>
+
+### 2. Sửa lỗi
+
+Còn 5 vé nhưng bán ra nhiều hơn 5. Sửa `buy`.
+
+```java title="Oversell.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class Oversell {
+    static int left = 5;
+    static int sold = 0;
+
+    static void buy() {
+        if (left > 0) {
+            pause();            // giả lập thời gian thanh toán
+            synchronized (Oversell.class) {
+                left--;
+                sold++;
+            }
+        }
+    }
+
+    static void pause() {
+        try {
+            Thread.sleep(20);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        List<Thread> buyers = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Thread t = new Thread(Oversell::buy);
+            t.start();
+            buyers.add(t);
+        }
+        for (Thread t : buyers) t.join();
+        System.out.println(sold == 5 ? "Bán đúng 5 vé" : "Bán quá số vé, còn lại là số âm: " + (left < 0));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Phần trừ vé có khóa, nhưng phần **kiểm tra** nằm ngoài. Nhiều thread cùng thấy `left > 0` trước khi ai kịp trừ. Kiểm tra và hành động phải nằm trong cùng một lần giữ khóa.
+
+Giữ khóa suốt lúc thanh toán thì đúng nhưng chậm. Thực tế thường giữ chỗ trước (trừ vé trong khóa), thanh toán sau, thất bại thì trả lại.
+
+```java
+static synchronized void buy() {
+    if (left > 0) {
+        pause();            // giả lập thời gian thanh toán
+        left--;
+        sold++;
+    }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `reserve` đặt nhiều ghế một lúc: hoặc đặt được **tất cả**, hoặc không đặt ghế nào. Phải đúng khi nhiều thread cùng gọi.
+
+```java title="SeatBooking.java"
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class SeatBooking {
+    private final Map<Integer, String> owner = new HashMap<>();
+
+    boolean reserve(String user, List<Integer> seats) {
+        return false;    // TODO
+    }
+    String ownerOf(int seat) { return owner.get(seat); }    // TODO: có an toàn không?
+
+    public static void main(String[] args) throws InterruptedException {
+        SeatBooking b = new SeatBooking();
+        check("đặt ghế trống", true, b.reserve("an", List.of(1, 2)));
+        check("trùng một ghế thì thất bại", false, b.reserve("binh", List.of(2, 3)));
+        check("ghế 3 không bị giữ dở dang", null, b.ownerOf(3));
+
+        int wrong = 0, winners = 0;
+        for (int round = 0; round < 50; round++) {
+            SeatBooking hall = new SeatBooking();
+            AtomicInteger ok = new AtomicInteger();
+            List<Thread> threads = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                String user = "u" + i;
+                Thread t = new Thread(() -> { if (hall.reserve(user, List.of(7, 8, 9))) ok.incrementAndGet(); });
+                threads.add(t);
+                t.start();
+            }
+            for (Thread t : threads) t.join();
+            winners += ok.get();
+            String first = hall.ownerOf(7);
+            if (first == null || !first.equals(hall.ownerOf(8)) || !first.equals(hall.ownerOf(9))) wrong++;
+        }
+        check("mỗi vòng đúng một người thắng", 50, winners);
+        check("ba ghế luôn cùng chủ", 0, wrong);
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Kiểm tra hết mọi ghế trước, rồi mới ghi. Cả hai bước trong cùng một `synchronized`.
+- Method chỉ đọc cũng cần khóa, vì `HashMap` có thể đang bị sửa.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đổi `HashMap` thành `ConcurrentHashMap` mà bỏ `synchronized` thì vẫn sai: từng thao tác an toàn, nhưng cả chuỗi "kiểm tra 3 ghế rồi ghi 3 ghế" thì không.
+
+```java
+synchronized boolean reserve(String user, List<Integer> seats) {
+    for (int s : seats) {
+        if (owner.containsKey(s)) return false;
+    }
+    for (int s : seats) owner.put(s, user);
+    return true;
+}
+synchronized String ownerOf(int seat) { return owner.get(seat); }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Race condition xảy ra khi kết quả phụ thuộc thứ tự chạy của các thread. Hai dạng hay gặp là read-modify-write (`count++`) và check-then-act (kiểm tra rồi mới put). Phòng tránh bằng cách không chia sẻ dữ liệu, dùng dữ liệu immutable, hoặc đồng bộ hóa critical section bằng `synchronized`, `Lock`, atomic. Biến cục bộ thread-safe nếu không thoát ra khỏi thread. Object immutable an toàn, nhưng field trỏ tới nó vẫn cần bảo vệ khi bị gán lại.

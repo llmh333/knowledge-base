@@ -177,6 +177,160 @@ Không kế thừa được, vì enum đã ngầm kế thừa `java.lang.Enum` v
 Mỗi hằng enum chỉ có một object nên `==` luôn cho kết quả đúng. Ngoài ra `==` không ném `NullPointerException` khi vế trái là `null`, và được kiểm tra kiểu lúc biên dịch: so sánh hai enum khác loại sẽ báo lỗi ngay.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="EnumPredict.java"
+import java.util.Arrays;
+
+public class EnumPredict {
+    enum Level {
+        LOW, MEDIUM, HIGH;
+        static { System.out.println("static"); }
+        Level() { System.out.print("tạo "); }
+    }
+
+    public static void main(String[] args) {
+        System.out.println("bắt đầu");
+        Level a = Level.HIGH;                                     // (1)
+        System.out.println(a.compareTo(Level.LOW));               // (2)
+        Level[] all = Level.values();
+        all[0] = Level.HIGH;
+        System.out.println(Arrays.toString(Level.values()));      // (3)
+        System.out.println(Level.valueOf("LOW") == Level.LOW);    // (4)
+        System.out.println(a.getClass() == Level.LOW.getClass()); // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+bắt đầu
+tạo tạo tạo static
+2
+[LOW, MEDIUM, HIGH]
+true
+true
+```
+
+- (1) Lần đầu dùng `Level` thì class được khởi tạo: ba hằng được tạo trước, rồi mới tới khối `static`, theo đúng thứ tự viết trong code.
+- (2) `compareTo` trả về hiệu của hai `ordinal`: 2 - 0.
+- (3) `values()` trả về một mảng **mới** mỗi lần gọi, nên sửa mảng đó không ảnh hưởng enum.
+- (4) Mỗi hằng chỉ có một object.
+- (5) Các hằng cùng class. Nếu một hằng có thân riêng `{ ... }` thì nó thành một class con ẩn danh, và dòng này ra `false`.
+</details>
+
+### 2. Sửa lỗi
+
+Dữ liệu trong database có mã 30, nhưng đọc lên thành `CANCELLED` thay vì `SHIPPED`. Sửa dữ liệu sai, và làm cho lỗi kiểu này bị phát hiện ngay khi chương trình khởi động.
+
+```java title="DuplicateCode.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class DuplicateCode {
+    enum Status {
+        PAID(20), SHIPPED(30), CANCELLED(30);
+
+        private final int code;
+        Status(int code) { this.code = code; }
+
+        private static final Map<Integer, Status> BY_CODE = new HashMap<>();
+        static {
+            for (Status s : values()) {
+                BY_CODE.put(s.code, s);
+            }
+        }
+        static Status fromCode(int code) { return BY_CODE.get(code); }
+    }
+
+    public static void main(String[] args) {
+        System.out.println(Status.fromCode(30) + " (mong đợi SHIPPED)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Hai hằng trùng mã 30 nên hằng sau ghi đè hằng trước trong map. `put` trả về giá trị cũ, kiểm tra giá trị này là đủ để phát hiện trùng. `Collectors.toMap` cũng tự ném `IllegalStateException` khi trùng key.
+
+```java
+PAID(20), SHIPPED(30), CANCELLED(40);
+
+Status old = BY_CODE.put(s.code, s);
+if (old != null) {
+    throw new IllegalStateException("Trùng mã " + s.code + ": " + old + " và " + s);
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `canMoveTo` cho trạng thái đơn hàng. Luồng hợp lệ: `NEW` → `PAID` → `SHIPPED` → `DONE`. Chỉ hủy được khi đang ở `NEW` hoặc `PAID`.
+
+```java title="OrderFlow.java"
+import java.util.EnumSet;
+import java.util.Set;
+
+public class OrderFlow {
+    enum Status {
+        NEW, PAID, SHIPPED, DONE, CANCELLED;
+
+        boolean canMoveTo(Status next) {
+            return false;    // TODO
+        }
+    }
+
+    public static void main(String[] args) {
+        check("NEW sang PAID", true, Status.NEW.canMoveTo(Status.PAID));
+        check("PAID sang CANCELLED", true, Status.PAID.canMoveTo(Status.CANCELLED));
+        check("NEW không nhảy sang SHIPPED", false, Status.NEW.canMoveTo(Status.SHIPPED));
+        check("SHIPPED không hủy được", false, Status.SHIPPED.canMoveTo(Status.CANCELLED));
+        check("không quay lại NEW", false, Status.PAID.canMoveTo(Status.NEW));
+        check("SHIPPED sang DONE", true, Status.SHIPPED.canMoveTo(Status.DONE));
+        int valid = 0;
+        for (Status from : Status.values())
+            for (Status to : Status.values())
+                if (from.canMoveTo(to)) valid++;
+        check("tổng số bước hợp lệ", 5, valid);
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Với mỗi trạng thái, liệt kê tập trạng thái kế tiếp bằng `EnumSet.of(...)`.
+- Trạng thái cuối thì dùng `EnumSet.noneOf(Status.class)`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Mọi quy tắc nằm trong enum, nên service chỉ cần hỏi `status.canMoveTo(next)` thay vì rải `if` khắp nơi.
+
+```java
+Set<Status> allowed = switch (this) {
+    case NEW -> EnumSet.of(PAID, CANCELLED);
+    case PAID -> EnumSet.of(SHIPPED, CANCELLED);
+    case SHIPPED -> EnumSet.of(DONE);
+    case DONE, CANCELLED -> EnumSet.noneOf(Status.class);
+};
+return allowed.contains(next);
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Enum là class `final` kế thừa `java.lang.Enum`, mỗi hằng là một object duy nhất, nên an toàn kiểu và so sánh được bằng `==`. Enum có field, constructor private, method, và mỗi hằng có thể cài đặt method riêng. Enum là cách làm Singleton an toàn nhất. `EnumSet` và `EnumMap` là lựa chọn tối ưu cho enum. Khi lưu enum xuống database: `ordinal()` gọn nhưng phụ thuộc thứ tự, `name()` dễ đọc nhưng phụ thuộc tên, còn mã riêng không phụ thuộc gì và là lựa chọn an toàn nhất cho dữ liệu sống lâu.

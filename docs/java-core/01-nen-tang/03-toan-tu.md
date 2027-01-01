@@ -149,6 +149,131 @@ System.out.println(1 + 2 + " là tổng"); // "3 là tổng"
 `0.1` dạng `double` vốn đã không chính xác (thực tế là 0.1000000000000000055511...). `new BigDecimal(double)` giữ nguyên sai số đó. Khởi tạo từ `String` thì có đúng giá trị 0.1.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="OperatorPredict.java"
+public class OperatorPredict {
+    static boolean yes(String name) {
+        System.out.print(name + " ");
+        return true;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(1 + 2 + "3" + 4 + 5);              // (1)
+        System.out.println(7 / 2 * 2.0);                      // (2)
+        System.out.println(-7 / 2 + " " + -7 % 2);            // (3)
+        System.out.println(yes("A") || yes("B") && yes("C")); // (4)
+        System.out.println(yes("A") | yes("B"));              // (5)
+        int i = 5;
+        int j = i++ * 2 + i;
+        System.out.println(i + " " + j);                      // (6)
+        System.out.println(1.0 / 0);                          // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+3345
+6.0
+-3 -1
+A true
+A B true
+6 16
+Infinity
+```
+
+- (1) Tính từ trái sang: `1 + 2 = 3`, gặp chuỗi thì thành nối chuỗi: `"33"`, `"334"`, `"3345"`.
+- (2) `7 / 2` là phép chia số nguyên, ra 3, rồi mới nhân 2.0.
+- (3) Phép chia cắt về phía 0, và số dư mang dấu của số bị chia.
+- (4) `&&` ưu tiên hơn `||`, nhưng vế trái đã là `true` nên cả cụm bên phải không được gọi.
+- (5) `|` không ngắn mạch, nên cả hai vế đều chạy.
+- (6) `i++` trả về 5 rồi tăng `i` lên 6: `5 * 2 + 6 = 16`.
+- (7) Chia số thực cho 0 không ném lỗi.
+</details>
+
+### 2. Sửa lỗi
+
+Thanh tiến độ luôn hiện 0% cho tới khi xong hẳn. Tìm nguyên nhân và sửa.
+
+```java title="Progress.java"
+public class Progress {
+    static int percent(int done, int total) {
+        return done / total * 100;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(percent(1, 4) + "%  (mong đợi 25%)");
+        System.out.println(percent(99, 100) + "%  (mong đợi 99%)");
+        System.out.println(percent(30_000_000, 40_000_000) + "%  (mong đợi 75%)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`done / total` là phép chia số nguyên, ra 0 khi `done < total`. Phải nhân trước, chia sau.
+
+Chỉ đổi thành `done * 100 / total` thì dòng thứ ba vẫn sai, vì `30_000_000 * 100` tràn `int`. Viết `100L` để phép nhân chạy bằng `long`.
+
+```java
+return (int) (done * 100L / total);
+```
+</details>
+
+### 3. Tự viết
+
+Đổi số giây thành dạng `hh:mm:ss`, mỗi phần ít nhất 2 chữ số.
+
+```java title="TimeFormat.java"
+public class TimeFormat {
+    static String format(int seconds) {
+        return "";    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("0 giây", "00:00:00", format(0));
+        check("59 giây", "00:00:59", format(59));
+        check("1 phút", "00:01:00", format(60));
+        check("1 giờ 1 phút 1 giây", "01:01:01", format(3661));
+        check("cuối ngày", "23:59:59", format(86_399));
+        check("hơn 100 giờ", "100:00:00", format(360_000));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Dùng `/` để lấy phần nguyên, `%` để lấy phần còn lại.
+- `String.format("%02d", n)` thêm số 0 ở đầu khi thiếu chữ số.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`%` và `/` cùng độ ưu tiên và tính từ trái sang, nên `seconds % 3600 / 60` là `(seconds % 3600) / 60`.
+
+```java
+int h = seconds / 3600;
+int m = seconds % 3600 / 60;
+int s = seconds % 60;
+return String.format("%02d:%02d:%02d", h, m, s);
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Chia hai số nguyên cho kết quả nguyên, cắt về phía 0. Số nguyên tràn thì quay vòng mà không báo lỗi, trừ khi dùng `Math.addExact`. `double` không biểu diễn chính xác các số như 0.1, nên tiền tệ phải dùng `BigDecimal` khởi tạo từ `String`. `i++` trả giá trị cũ, `++i` trả giá trị mới, và cả hai đều không atomic. `&&` và `||` ngắn mạch, nên thường dùng để kiểm tra null.

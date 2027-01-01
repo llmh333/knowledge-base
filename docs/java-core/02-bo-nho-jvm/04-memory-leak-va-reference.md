@@ -205,6 +205,210 @@ Thread trong pool sống rất lâu và được dùng lại. Giá trị `Thread
 Theo dõi mức heap **sau mỗi lần GC**. Nếu nó tăng đều theo thời gian (đường nền dốc lên) thì là rò rỉ. Nếu nó đi ngang rồi dao động quanh một mức cao thì ứng dụng thật sự cần nhiều bộ nhớ hơn, và tăng `-Xmx` là hợp lý.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="KeyLeakPredict.java"
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+public class KeyLeakPredict {
+    static class SessionId {
+        final int id;
+        SessionId(int id) { this.id = id; }
+    }
+    record SafeId(int id) { }
+
+    public static void main(String[] args) throws InterruptedException {
+        Map<SessionId, String> a = new HashMap<>();
+        Map<SafeId, String> b = new HashMap<>();
+        for (int i = 0; i < 1000; i++) {
+            a.put(new SessionId(i % 10), "phiên");
+            b.put(new SafeId(i % 10), "phiên");
+        }
+        System.out.println(a.size());                       // (1)
+        System.out.println(b.size());                       // (2)
+        System.out.println(a.remove(new SessionId(1)));     // (3)
+
+        Map<String, String> weak = new WeakHashMap<>();
+        weak.put("hằng số", "x");
+        weak.put(new String("tạo lúc chạy"), "y");
+        System.gc();
+        Thread.sleep(200);
+        System.out.println(weak.size());                    // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1000
+10
+null
+1
+```
+
+- (1) `SessionId` không có `equals`/`hashCode` nên mỗi object là một key mới. Map tăng mãi dù chỉ có 10 phiên.
+- (2) Record có sẵn `equals`/`hashCode` theo giá trị.
+- (3) Cũng vì lý do đó, không thể xóa được entry nào bằng key mới tạo. Đây là rò rỉ không có cách dọn.
+- (4) Chuỗi viết thẳng trong code được string pool giữ nên không bị thu hồi. Chỉ chuỗi tạo bằng `new String` mất. Đừng dùng chuỗi làm key của `WeakHashMap`.
+</details>
+
+### 2. Sửa lỗi
+
+Mỗi lần mở màn hình, một listener được đăng ký. Màn hình đã đóng nhưng vẫn nhận sự kiện và vẫn nằm trong bộ nhớ.
+
+```java title="ListenerLeak.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+public class ListenerLeak {
+    static class EventBus {
+        private final List<Consumer<String>> listeners = new ArrayList<>();
+        void subscribe(Consumer<String> l) { listeners.add(l); }
+        void unsubscribe(Consumer<String> l) { listeners.remove(l); }
+        void publish(String event) { listeners.forEach(l -> l.accept(event)); }
+        int count() { return listeners.size(); }
+    }
+
+    static class Screen implements AutoCloseable {
+        private final EventBus bus;
+        Screen(EventBus bus) {
+            this.bus = bus;
+            bus.subscribe(this::onEvent);
+        }
+        @Override public void close() { bus.unsubscribe(this::onEvent); }
+        void onEvent(String e) { }
+    }
+
+    public static void main(String[] args) {
+        EventBus bus = new EventBus();
+        for (int i = 0; i < 100; i++) {
+            try (Screen s = new Screen(bus)) {
+                bus.publish("mở");
+            }
+        }
+        System.out.println("Listener còn lại: " + bus.count() + " (mong đợi 0)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Code có gọi `unsubscribe`, nhưng hai lần viết `this::onEvent` tạo ra **hai object khác nhau**, và lambda không có `equals` theo nội dung. `remove` không tìm thấy gì để xóa và cũng không báo lỗi. Lưu method reference vào một field, rồi dùng chính object đó cho cả đăng ký lẫn hủy.
+
+```java
+private final Consumer<String> listener = this::onEvent;    // giữ đúng một object
+
+Screen(EventBus bus) {
+    this.bus = bus;
+    bus.subscribe(listener);
+}
+@Override public void close() { bus.unsubscribe(listener); }
+```
+</details>
+
+### 3. Tự viết
+
+Viết cache có giới hạn: tối đa `maxSize` phần tử (bỏ phần tử vào sớm nhất), và mỗi phần tử hết hạn sau `ttl` mili giây. Đồng hồ được truyền từ ngoài vào để kiểm tra được mà không cần chờ.
+
+```java title="BoundedCache.java"
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.LongSupplier;
+
+public class BoundedCache<K, V> {
+    private record Entry<V>(V value, long expiresAt) { }
+
+    private final Map<K, Entry<V>> map = new LinkedHashMap<>();
+    private final int maxSize;
+    private final long ttl;
+    private final LongSupplier clock;
+
+    BoundedCache(int maxSize, long ttl, LongSupplier clock) {
+        this.maxSize = maxSize;
+        this.ttl = ttl;
+        this.clock = clock;
+    }
+
+    void put(K key, V value) {
+        map.put(key, new Entry<>(value, 0));    // TODO: thời điểm hết hạn, giới hạn kích thước
+    }
+
+    V get(K key) {
+        Entry<V> e = map.get(key);
+        return e == null ? null : e.value();    // TODO: hết hạn thì xóa và trả về null
+    }
+
+    int size() { return map.size(); }
+
+    public static void main(String[] args) {
+        long[] now = {0};
+        BoundedCache<String, Integer> c = new BoundedCache<>(2, 100, () -> now[0]);
+        c.put("a", 1);
+        c.put("b", 2);
+        check("đọc được", 1, c.get("a"));
+        c.put("c", 3);
+        check("không vượt giới hạn", 2, c.size());
+        check("phần tử vào sớm nhất bị bỏ", null, c.get("a"));
+        now[0] = 99;
+        check("chưa hết hạn", 2, c.get("b"));
+        now[0] = 100;
+        check("đã hết hạn", null, c.get("b"));
+        check("phần tử hết hạn bị xóa khỏi map", 1, c.size());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Lưu thời điểm hết hạn khi `put`, so với đồng hồ khi `get`.
+- `LinkedHashMap` giữ thứ tự thêm vào, nên phần tử đầu tiên của iterator là phần tử cũ nhất.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Cache này vẫn còn điểm yếu: phần tử hết hạn mà không ai đọc thì nằm lại cho tới khi bị đẩy ra. Giới hạn kích thước đảm bảo bộ nhớ không tăng mãi. Dự án thật nên dùng thư viện như Caffeine.
+
+```java
+void put(K key, V value) {
+    map.remove(key);                        // ghi lại thì được xếp vào cuối
+    map.put(key, new Entry<>(value, clock.getAsLong() + ttl));
+    if (map.size() > maxSize) {
+        Iterator<K> it = map.keySet().iterator();
+        it.next();
+        it.remove();                        // phần tử vào sớm nhất
+    }
+}
+
+V get(K key) {
+    Entry<V> e = map.get(key);
+    if (e == null) return null;
+    if (clock.getAsLong() >= e.expiresAt()) {
+        map.remove(key);
+        return null;
+    }
+    return e.value();
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Memory leak trong Java là object đã hết dùng nhưng vẫn truy cập được từ GC root, thường do collection static không giới hạn, listener không hủy, ThreadLocal trong thread pool hoặc rò rỉ class loader. Có bốn mức reference: strong không bao giờ bị thu hồi, soft bị thu hồi khi thiếu bộ nhớ, weak bị thu hồi ở lần GC kế tiếp (nền của WeakHashMap), phantom dùng để dọn tài nguyên sau khi object chết. OutOfMemoryError là một họ lỗi, nên đọc thông báo để biết vùng nào hết. Điều tra bằng heap dump (bật `HeapDumpOnOutOfMemoryError`), tìm đường tới GC root của object đang chiếm nhiều bộ nhớ nhất.

@@ -140,6 +140,176 @@ List<User> users = jdbcTemplate.query("SELECT id, name FROM users",
 Strategy pattern là truyền vào một object chứa thuật toán để thay đổi hành vi. Với higher-order function, "object chứa thuật toán" chỉ là một lambda. Ví dụ `list.sort(comparator)` chính là Strategy pattern, với comparator là chiến lược sắp xếp.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Mỗi hàm truyền vào được gọi bao nhiêu lần?
+
+```java title="CallCountPredict.java"
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Optional;
+
+public class CallCountPredict {
+    static int calls = 0;
+    static String make() { calls++; return "mới"; }
+    static int reset() { int c = calls; calls = 0; return c; }
+
+    public static void main(String[] args) {
+        Optional.of("có").orElse(make());
+        System.out.println(reset());                                  // (1)
+        Optional.of("có").orElseGet(CallCountPredict::make);
+        System.out.println(reset());                                  // (2)
+        Map<String, String> m = new HashMap<>();
+        for (String k : List.of("a", "b", "a")) m.computeIfAbsent(k, x -> make());
+        System.out.println(reset());                                  // (3)
+        for (String k : List.of("a", "b", "a")) m.putIfAbsent(k, make());
+        System.out.println(reset());                                  // (4)
+        List.of(1, 2, 3).stream().map(x -> make());
+        System.out.println(reset());                                  // (5)
+        List.of(1, 2, 3).stream().map(x -> make()).forEach(x -> { });
+        System.out.println(reset());                                  // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1
+0
+2
+3
+0
+3
+```
+
+- (1) `orElse(make())` nhận một **giá trị**, nên `make()` chạy trước khi gọi `orElse`. (2) `orElseGet` nhận một **hàm**, chỉ gọi khi cần.
+- (3) Chỉ gọi cho key chưa có. (4) `putIfAbsent` nhận giá trị nên `make()` chạy cả 3 lần dù không lần nào được dùng.
+- (5) Stream không có thao tác kết thúc nên không có gì chạy. (6) Có `forEach` thì chạy đủ 3 lần.
+</details>
+
+### 2. Sửa lỗi
+
+`timed` đo thời gian chạy của một việc, nhưng khi việc đó lỗi thì không có dòng đo nào, và kết quả trả về bị mất. Sửa cả hai.
+
+```java title="TimedBug.java"
+import java.util.function.Supplier;
+
+public class TimedBug {
+    static <T> T timed(String name, Supplier<T> work) {
+        long start = System.nanoTime();
+        work.get();
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        System.out.println("[đo] " + name + (ms >= 0 ? " đã xong" : ""));
+        return null;
+    }
+
+    public static void main(String[] args) {
+        System.out.println("Kết quả: " + timed("tính", () -> 6 * 7) + " (mong đợi 42)");
+        try {
+            timed("lỗi", () -> { throw new IllegalStateException("hỏng"); });
+        } catch (IllegalStateException e) {
+            System.out.println("Bắt được: " + e.getMessage());
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Hàm bọc phải **trong suốt**: trả về đúng kết quả và để exception đi qua nguyên vẹn. `try/finally` không có `catch` làm được cả hai, và vẫn đảm bảo dòng đo luôn được ghi.
+
+```java
+static <T> T timed(String name, Supplier<T> work) {
+    long start = System.nanoTime();
+    try {
+        return work.get();
+    } finally {
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        System.out.println("[đo] " + name + (ms >= 0 ? " đã xong" : ""));
+    }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `once`: bọc một `Supplier` để nó chỉ chạy một lần, các lần sau trả lại kết quả cũ (kể cả khi kết quả là `null`). Viết thêm `repeat`: áp dụng một hàm `n` lần.
+
+```java title="OnceDemo.java"
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+
+public class OnceDemo {
+    static <T> Supplier<T> once(Supplier<T> source) { return source; }             // TODO
+    static <T> UnaryOperator<T> repeat(int n, UnaryOperator<T> f) { return f; }    // TODO
+
+    public static void main(String[] args) {
+        int[] calls = {0};
+        Supplier<String> config = once(() -> { calls[0]++; return "cấu hình"; });
+        check("chưa gọi thì chưa chạy", 0, calls[0]);
+        check("lần đầu", "cấu hình", config.get());
+        check("lần sau", "cấu hình", config.get());
+        check("chỉ chạy một lần", 1, calls[0]);
+
+        int[] nullCalls = {0};
+        Supplier<String> nothing = once(() -> { nullCalls[0]++; return null; });
+        nothing.get();
+        nothing.get();
+        check("kết quả null cũng chỉ chạy một lần", 1, nullCalls[0]);
+
+        check("nhân đôi 3 lần", 40, repeat(3, (Integer x) -> x * 2).apply(5));
+        check("0 lần thì giữ nguyên", 5, repeat(0, (Integer x) -> x * 2).apply(5));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `once` cần nhớ trạng thái. Dùng một cờ `done` riêng, không dựa vào `value == null`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Vì cờ chỉ bật sau khi chạy xong, nếu `source` ném lỗi thì lần gọi sau được thử lại. Bản này chưa an toàn khi nhiều thread cùng gọi.
+
+```java
+static <T> Supplier<T> once(Supplier<T> source) {
+    return new Supplier<>() {
+        private boolean done = false;
+        private T value;
+        @Override public T get() {
+            if (!done) {
+                value = source.get();
+                done = true;       // chỉ đánh dấu khi đã chạy thành công
+            }
+            return value;
+        }
+    };
+}
+
+static <T> UnaryOperator<T> repeat(int n, UnaryOperator<T> f) {
+    return x -> {
+        T result = x;
+        for (int i = 0; i < n; i++) result = f.apply(result);
+        return result;
+    };
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Higher-order function là hàm nhận hàm khác làm tham số hoặc trả về một hàm. Ví dụ trong Java: `Collections.sort(list, comparator)`, `comparator.reversed()`, `stream.map`, `Comparator.comparing`. Nhờ nó, ta tách được phần khung lặp lại (retry, cache, log, transaction) khỏi nghiệp vụ, như cách `TransactionTemplate` và `JdbcTemplate` của Spring hoạt động. Truyền hàm thay cho giá trị còn giúp trì hoãn tính toán, như `orElseGet` so với `orElse`.

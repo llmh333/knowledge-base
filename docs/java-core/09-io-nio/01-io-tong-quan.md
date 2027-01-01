@@ -156,6 +156,178 @@ File ảnh bị hỏng. Reader cố giải mã các byte nhị phân thành ký 
 10 byte. Chữ `à` chiếm 2 byte trong UTF-8, 7 ký tự ASCII còn lại mỗi ký tự 1 byte. Số ký tự và số byte là hai chuyện khác nhau.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ReadPredict.java"
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+public class ReadPredict {
+    public static void main(String[] args) throws IOException {
+        InputStream one = new ByteArrayInputStream(new byte[]{(byte) 200});
+        int b = one.read();
+        System.out.println(b + " " + (byte) b + " " + one.read());                 // (1)
+
+        InputStream in = new ByteArrayInputStream("abcdef".getBytes(StandardCharsets.UTF_8));
+        byte[] buffer = new byte[4];
+        System.out.println(in.read(buffer) + " " + new String(buffer, StandardCharsets.UTF_8)); // (2)
+        System.out.println(in.read(buffer) + " " + new String(buffer, StandardCharsets.UTF_8)); // (3)
+        System.out.println(in.read(buffer));                                       // (4)
+
+        byte[] ascii = "Việt".getBytes(StandardCharsets.US_ASCII);
+        System.out.println(ascii.length + " " + new String(ascii, StandardCharsets.UTF_8));     // (5)
+        System.out.println("😀".length() + " " + "😀".getBytes(StandardCharsets.UTF_8).length);  // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+200 -56 -1
+4 abcd
+2 efcd
+-1
+4 Vi?t
+2 4
+```
+
+- (1) `read()` trả về 0 tới 255. Ép sang `byte` thì 200 thành -56, vì `byte` có dấu.
+- (3) Lần hai chỉ đọc được 2 byte. Hai ô cuối vẫn là dữ liệu **cũ** của lần trước, nên phải dùng đúng số byte đã đọc.
+- (5) ASCII không có chữ `ệ` nên thay bằng `?`. Dữ liệu mất hẳn, không khôi phục được.
+- (6) Emoji chiếm 2 `char` trong Java và 4 byte trong UTF-8.
+</details>
+
+### 2. Sửa lỗi
+
+Văn bản tiếng Việt bị lỗi font ở vài chỗ ngẫu nhiên, dù đã dùng đúng UTF-8.
+
+```java title="BrokenChunks.java"
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+public class BrokenChunks {
+    static String readAll(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        byte[] buffer = new byte[4];
+        int n;
+        while ((n = in.read(buffer)) != -1) {
+            sb.append(new String(buffer, 0, n, StandardCharsets.UTF_8));
+        }
+        return sb.toString();
+    }
+
+    public static void main(String[] args) throws IOException {
+        String text = "Tiếng Việt";
+        String result = readAll(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+        System.out.println(result.equals(text) ? "Đọc đúng" : "Bị hỏng ký tự");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Chữ `ế` chiếm 3 byte. Khi buffer kết thúc ở giữa chữ, mỗi nửa được giải mã riêng và hỏng cả hai. `InputStreamReader` nhớ phần byte còn dở để ghép với lần đọc sau.
+
+Với buffer 8192 byte, lỗi này chỉ xuất hiện ở file dài, nên test với chuỗi ngắn không phát hiện được.
+
+```java
+import java.io.InputStreamReader;
+import java.io.Reader;
+
+Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
+char[] buffer = new char[4];
+int n;
+while ((n = reader.read(buffer)) != -1) {
+    sb.append(buffer, 0, n);
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `copyLimited`: chép từ `in` sang `out`, trả về số byte. Vượt quá `max` byte thì ném `IOException`, dùng để chặn file upload quá lớn.
+
+```java title="CopyLimited.java"
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
+
+public class CopyLimited {
+    static long copyLimited(InputStream in, OutputStream out, long max) throws IOException {
+        return -1;    // TODO
+    }
+
+    /** Giả lập mạng chậm: mỗi lần chỉ trả về tối đa 7 byte. */
+    static InputStream slow(byte[] data) {
+        return new ByteArrayInputStream(data) {
+            @Override public synchronized int read(byte[] b, int off, int len) { return super.read(b, off, Math.min(len, 7)); }
+        };
+    }
+
+    static String tooBig(byte[] data, long max) {
+        try {
+            copyLimited(slow(data), new ByteArrayOutputStream(), max);
+            return "không lỗi";
+        } catch (IOException e) {
+            return "bị chặn";
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+        byte[] data = new byte[20_000];
+        for (int i = 0; i < data.length; i++) data[i] = (byte) i;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        check("số byte", 20_000L, copyLimited(slow(data), out, 20_000));
+        check("nội dung giống hệt", true, Arrays.equals(data, out.toByteArray()));
+        check("vượt 1 byte", "bị chặn", tooBig(data, 19_999));
+        check("stream rỗng", 0L, copyLimited(slow(new byte[0]), out, 10));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Luôn dùng giá trị trả về của `read`. Nó có thể nhỏ hơn kích thước buffer dù chưa hết dữ liệu.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Kiểm tra trong lúc đọc, không tin vào kích thước mà client khai báo. Nếu đọc hết vào bộ nhớ rồi mới kiểm tra thì file lớn đã kịp gây `OutOfMemoryError`.
+
+```java
+byte[] buffer = new byte[8192];
+long total = 0;
+int n;
+while ((n = in.read(buffer)) != -1) {
+    total += n;
+    if (total > max) throw new IOException("Vượt quá " + max + " byte");
+    out.write(buffer, 0, n);
+}
+return total;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Java IO đọc và ghi dữ liệu theo stream: tuần tự, một chiều. Byte stream (`InputStream`/`OutputStream`) dành cho dữ liệu nhị phân, character stream (`Reader`/`Writer`) dành cho văn bản và lo việc chuyển đổi byte và ký tự theo encoding. `InputStreamReader`/`OutputStreamWriter` là cầu nối giữa hai họ. Luôn ghi rõ encoding UTF-8, đọc theo mảng thay vì từng byte, và đóng stream bằng try-with-resources.

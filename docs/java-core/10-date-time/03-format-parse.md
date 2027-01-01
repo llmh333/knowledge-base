@@ -147,6 +147,169 @@ Trong API, nên giữ **định dạng ISO-8601**, và với thời điểm thì
 Nên. `DateTimeFormatter` immutable và thread-safe, nên tạo một lần và dùng chung giúp tránh tạo object lặp lại. Đây là điểm khác biệt so với `SimpleDateFormat`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="FormatPredict.java"
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
+
+public class FormatPredict {
+    static String parse(String s) {
+        try {
+            return LocalDate.parse(s).toString();
+        } catch (DateTimeParseException e) {
+            return "lỗi";
+        }
+    }
+
+    public static void main(String[] args) {
+        LocalDateTime t = LocalDateTime.of(2026, 3, 5, 0, 7);
+        System.out.println(t.format(DateTimeFormatter.ofPattern("d/M/yy H:m")));            // (1)
+        System.out.println(t.format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a", Locale.US))); // (2)
+        System.out.println(t + " | " + t.plusSeconds(1));                                   // (3)
+        System.out.println(LocalTime.MIDNIGHT + " " + LocalTime.of(9, 5, 0, 1_000_000));    // (4)
+        System.out.println(parse("2026-3-5") + " " + parse("2026-03-05") + " " + parse("2026-03-05T10:00")); // (5)
+        System.out.println(t.format(DateTimeFormatter.ofPattern("MMM|MMMM|EEE", Locale.US)));  // (6)
+        System.out.println(t.format(DateTimeFormatter.ofPattern("HH'h'mm")));               // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+5/3/26 0:7
+05/03/2026 12:07 AM
+2026-03-05T00:07 | 2026-03-05T00:07:01
+00:00 09:05:00.001
+lỗi 2026-03-05 lỗi
+Mar|March|Thu
+00h07
+```
+
+- (1) Một chữ cái thì không thêm số 0 ở đầu. Bảy phút hiện thành `0:7`, thường không phải điều bạn muốn.
+- (2) 0 giờ 7 phút theo kiểu 12 giờ là `12:07 AM`.
+- (3), (4) `toString()` **bỏ giây khi bằng 0**. Đừng dùng `toString()` khi cần độ dài cố định.
+- (5) Định dạng ISO mặc định cần đủ hai chữ số, và `LocalDate` không nhận phần giờ.
+- (7) Chữ thường trong pattern phải đặt trong dấu nháy đơn.
+</details>
+
+### 2. Sửa lỗi
+
+Người dùng nhập ngày `05/03/2026`, chương trình cần thời điểm bắt đầu ngày đó nhưng bị lỗi.
+
+```java title="StartOfDay.java"
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+public class StartOfDay {
+    static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    static LocalDateTime startOf(String input) {
+        return LocalDateTime.parse(input, DAY);
+    }
+
+    public static void main(String[] args) {
+        System.out.println(startOf("05/03/2026"));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Chuỗi không có giờ nên không tạo được `LocalDateTime`. Java không tự đoán là 0 giờ. Đọc đúng kiểu mà dữ liệu thật sự có (`LocalDate`), rồi chuyển đổi bằng một lời gọi rõ ràng.
+
+Chiều ngược lại cũng vậy: định dạng `LocalDate` với pattern có `HH` sẽ ném `UnsupportedTemporalTypeException`.
+
+```java
+import java.time.LocalDate;
+
+return LocalDate.parse(input, DAY).atStartOfDay();
+```
+</details>
+
+### 3. Tự viết
+
+File Excel từ nhiều nguồn có nhiều kiểu ngày. Viết `parseDate` thử lần lượt các định dạng, **từ chối ngày không tồn tại**, và không ném exception.
+
+```java title="FlexibleDate.java"
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+public class FlexibleDate {
+    static final List<DateTimeFormatter> FORMATS = List.of();    // TODO: d/M/uuuu, uuuu-MM-dd, d-M-uuuu, uuuuMMdd
+
+    static Optional<LocalDate> parseDate(String input) {
+        return Optional.empty();    // TODO
+    }
+
+    public static void main(String[] args) {
+        Optional<LocalDate> day = Optional.of(LocalDate.of(2026, 3, 5));
+        check("05/03/2026", day, parseDate("05/03/2026"));
+        check("5/3/2026", day, parseDate("5/3/2026"));
+        check("có khoảng trắng", day, parseDate(" 2026-03-05 "));
+        check("5-3-2026", day, parseDate("5-3-2026"));
+        check("20260305", day, parseDate("20260305"));
+        check("31/02 không tồn tại", Optional.empty(), parseDate("31/02/2026"));
+        check("29/02 năm nhuận", Optional.of(LocalDate.of(2028, 2, 29)), parseDate("29/02/2028"));
+        check("chữ", Optional.empty(), parseDate("hôm qua"));
+        check("null", Optional.empty(), parseDate(null));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `ResolverStyle.STRICT` đi với `uuuu`, không dùng `yyyy`.
+- `d` nhận cả một và hai chữ số khi đọc.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Không thêm `M/d/uuuu` (kiểu Mỹ) vào danh sách: `03/05/2026` sẽ hiểu được theo hai cách, và chương trình chọn sai mà không báo lỗi. Dữ liệu mơ hồ thì phải hỏi lại nguồn.
+
+```java
+static final List<DateTimeFormatter> FORMATS =
+        Stream.of("d/M/uuuu", "uuuu-MM-dd", "d-M-uuuu", "uuuuMMdd")
+                .map(p -> DateTimeFormatter.ofPattern(p).withResolverStyle(ResolverStyle.STRICT))
+                .toList();
+
+static Optional<LocalDate> parseDate(String input) {
+    if (input == null) return Optional.empty();
+    for (DateTimeFormatter f : FORMATS) {
+        try {
+            return Optional.of(LocalDate.parse(input.strip(), f));
+        } catch (DateTimeParseException e) {
+            // thử định dạng tiếp theo
+        }
+    }
+    return Optional.empty();
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `DateTimeFormatter` thay cho `SimpleDateFormat`, immutable và thread-safe nên dùng chung được. Format bằng `date.format(f)`, parse bằng `LocalDate.parse(text, f)`, và bắt `DateTimeParseException` khi parse dữ liệu người dùng. Các bẫy: `YYYY` là năm theo tuần (dùng `yyyy`), `mm` là phút (tháng là `MM`), `hh` cần đi kèm `a`, chế độ mặc định tự sửa ngày không tồn tại (dùng `STRICT` với `uuuu`). API nên trao đổi theo chuẩn ISO-8601, kèm độ lệch múi giờ cho thời điểm.

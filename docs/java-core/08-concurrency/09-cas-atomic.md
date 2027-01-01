@@ -147,6 +147,194 @@ Không. Mỗi biến atomic chỉ đảm bảo thao tác **trên chính nó** l�
 Không. Khi CAS thất bại, `updateAndGet` gọi lại hàm đó, nên hàm có thể chạy **nhiều lần**. Hàm phải là pure function, không có side effect.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="CasPredict.java"
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class CasPredict {
+    public static void main(String[] args) {
+        AtomicInteger n = new AtomicInteger(5);
+        System.out.println(n.getAndIncrement() + " " + n.incrementAndGet());      // (1)
+        System.out.println(n.compareAndSet(5, 100) + " " + n.get());              // (2)
+        System.out.println(n.compareAndSet(7, 100) + " " + n.get());              // (3)
+        System.out.println(n.getAndUpdate(x -> x / 2) + " " + n.get());           // (4)
+        System.out.println(n.accumulateAndGet(30, Math::max));                    // (5)
+        AtomicReference<String> s = new AtomicReference<>("java");
+        String copy = new String("java");
+        System.out.println(copy.equals(s.get()) + " " + s.compareAndSet(copy, "go")); // (6)
+        System.out.println(s.compareAndSet("java", "go"));                        // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+5 7
+false 7
+true 100
+100 50
+50
+true false
+true
+```
+
+- (1) `getAnd...` trả về giá trị cũ, `...AndGet` trả về giá trị mới.
+- (2) Giá trị hiện tại là 7, không phải 5, nên CAS thất bại và không đổi gì.
+- (5) `max(50, 30)` là 50.
+- (6) `AtomicReference` so sánh bằng `==`, không dùng `equals`. (7) Hằng chuỗi `"java"` là cùng một object nên thành công.
+</details>
+
+### 2. Sửa lỗi
+
+Chỉ cho phép tối đa 3 lượt, mà nhiều hơn 3 thread vào được dù đã dùng `AtomicInteger`.
+
+```java title="LimitBug.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class LimitBug {
+    static final int LIMIT = 3;
+    static final AtomicInteger used = new AtomicInteger();
+
+    static boolean enter() {
+        if (used.get() >= LIMIT) return false;
+        pause();
+        used.incrementAndGet();
+        return true;
+    }
+
+    static void pause() {
+        try {
+            Thread.sleep(20);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        AtomicInteger entered = new AtomicInteger();
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Thread t = new Thread(() -> { if (enter()) entered.incrementAndGet(); });
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+        System.out.println(entered.get() == LIMIT ? "Đúng 3 lượt" : "Vượt giới hạn 3 lượt");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`get()` và `incrementAndGet()` đều nguyên tử, nhưng khoảng giữa chúng thì không. CAS gộp cả hai: chỉ tăng nếu giá trị **vẫn là** số vừa kiểm tra.
+
+```java
+static boolean enter() {
+    while (true) {
+        int current = used.get();
+        if (current >= LIMIT) return false;
+        pause();
+        if (used.compareAndSet(current, current + 1)) return true;   // có ai chen vào thì thử lại
+    }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết ngăn xếp không dùng khóa: `push` và `pop` chỉ dùng một `AtomicReference` trỏ tới node đầu.
+
+```java title="LockFreeStack.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class LockFreeStack<E> {
+    private record Node<E>(E value, Node<E> next) { }
+    private final AtomicReference<Node<E>> head = new AtomicReference<>();
+
+    void push(E value) { }              // TODO
+    E pop() { return null; }            // TODO: rỗng thì trả về null
+
+    public static void main(String[] args) throws InterruptedException {
+        LockFreeStack<String> s = new LockFreeStack<>();
+        s.push("a");
+        s.push("b");
+        check("vào sau ra trước", "b", s.pop());
+        check("phần tử còn lại", "a", s.pop());
+        check("rỗng", null, s.pop());
+
+        LockFreeStack<Integer> shared = new LockFreeStack<>();
+        Set<Integer> popped = ConcurrentHashMap.newKeySet();
+        List<Thread> threads = new ArrayList<>();
+        for (int t = 0; t < 4; t++) {
+            int base = t * 10_000;
+            threads.add(new Thread(() -> {
+                for (int i = 0; i < 10_000; i++) {
+                    shared.push(base + i);
+                    if (i % 2 == 0) {
+                        Integer x = shared.pop();
+                        if (x != null) popped.add(x);
+                    }
+                }
+            }));
+        }
+        for (Thread t : threads) t.start();
+        for (Thread t : threads) t.join();
+        for (Integer x; (x = shared.pop()) != null; ) popped.add(x);
+        check("40000 phần tử không mất, không trùng", 40_000, popped.size());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Đọc `head`, chuẩn bị giá trị mới, CAS. Thất bại thì đọc lại từ đầu.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Ở đây không lo vấn đề ABA: mỗi lần `push` tạo một node mới, và GC không dùng lại địa chỉ của node khi vẫn còn thread giữ nó.
+
+```java
+void push(E value) {
+    Node<E> current;
+    do {
+        current = head.get();
+    } while (!head.compareAndSet(current, new Node<>(value, current)));
+}
+
+E pop() {
+    Node<E> current;
+    do {
+        current = head.get();
+        if (current == null) return null;
+    } while (!head.compareAndSet(current, current.next()));
+    return current.value();
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > CAS là lệnh CPU nguyên tử: chỉ ghi giá trị mới nếu giá trị hiện tại vẫn bằng giá trị mong đợi, không thì thử lại. Đây là cách khóa lạc quan và không chặn thread, nên nhanh hơn lock khi tranh chấp không quá cao. Các class `Atomic*` dùng CAS, và `updateAndGet`/`accumulateAndGet` viết sẵn vòng lặp CAS. Vấn đề ABA (giá trị đổi rồi đổi lại) được giải quyết bằng `AtomicStampedReference` có số phiên bản. Bộ đếm có tranh chấp rất cao thì dùng `LongAdder`.

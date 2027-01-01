@@ -149,6 +149,225 @@ Khi đọc dữ liệu từ database, Hibernate không biết giá trị nào �
 Không. `getMethods()` chỉ trả về method **public** (kể cả kế thừa từ lớp cha và từ `Object`). Muốn lấy method private của chính class thì dùng `getDeclaredMethods()`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ReflectPredict.java"
+import java.lang.reflect.InvocationTargetException;
+import java.util.Arrays;
+
+public class ReflectPredict {
+    static class Parent {
+        public int a;
+        private int b;
+        public void hello() { }
+    }
+    static class Child extends Parent {
+        public int c;
+        private int d;
+        private void secret() { }
+        public static int twice(Integer x) { return x * 2; }
+        public void fail() { throw new IllegalStateException("hỏng"); }
+    }
+
+    static String names(java.lang.reflect.Field[] fields) {
+        return Arrays.stream(fields).map(f -> f.getName()).sorted().toList().toString();
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.out.println(names(Child.class.getFields()));             // (1)
+        System.out.println(names(Child.class.getDeclaredFields()));     // (2)
+        try {
+            Child.class.getMethod("secret");
+        } catch (NoSuchMethodException e) {
+            System.out.println("không thấy secret");                    // (3)
+        }
+        System.out.println(Child.class.getMethod("twice", Integer.class).invoke(null, 21)); // (4)
+        try {
+            Child.class.getMethod("twice", int.class);
+        } catch (NoSuchMethodException e) {
+            System.out.println("int khác Integer");                     // (5)
+        }
+        try {
+            Child.class.getMethod("fail").invoke(new Child());
+        } catch (InvocationTargetException e) {
+            System.out.println(e.getMessage() + " / " + e.getCause().getMessage()); // (6)
+        }
+        System.out.println(int[].class.getName() + " " + Child.class.getSuperclass().getSimpleName()); // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[a, c]
+[c, d]
+không thấy secret
+42
+int khác Integer
+null / hỏng
+[I Parent
+```
+
+- (1) `getFields` lấy field `public`, **kể cả của lớp cha**. (2) `getDeclaredFields` lấy mọi field khai báo trong chính class đó, kể cả `private`, nhưng không có của lớp cha.
+- (3) `getMethod` chỉ tìm method `public`.
+- (4) Method `static` không cần object nên truyền `null`.
+- (5) Kiểu tham số phải khớp chính xác, không tự boxing khi tìm.
+- (6) Exception thật nằm trong `getCause()`. Message của lớp bọc là `null`.
+</details>
+
+### 2. Sửa lỗi
+
+Chuyển object thành `Map` nhưng thiếu `id`.
+
+```java title="MissingParent.java"
+import java.lang.reflect.Field;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class MissingParent {
+    static class BaseEntity { private long id = 7; }
+    static class User extends BaseEntity { private String name = "An"; }
+
+    static Map<String, Object> toMap(Object obj) throws IllegalAccessException {
+        Map<String, Object> map = new TreeMap<>();
+        for (Field f : obj.getClass().getDeclaredFields()) {
+            f.setAccessible(true);
+            map.put(f.getName(), f.get(obj));
+        }
+        return map;
+    }
+
+    public static void main(String[] args) throws IllegalAccessException {
+        System.out.println(toMap(new User()) + " (mong đợi {id=7, name=An})");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`getDeclaredFields()` không lấy field của lớp cha, và `getFields()` thì chỉ lấy `public`. Muốn có tất cả thì phải tự đi ngược lên bằng `getSuperclass()`. Hibernate và Jackson cũng làm như vậy.
+
+Dùng `putIfAbsent` để field của lớp con được ưu tiên khi trùng tên.
+
+```java
+for (Class<?> c = obj.getClass(); c != Object.class; c = c.getSuperclass()) {
+    for (Field f : c.getDeclaredFields()) {
+        f.setAccessible(true);
+        map.putIfAbsent(f.getName(), f.get(obj));
+    }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết một DI container thu nhỏ: `get(Class)` tạo object qua constructor, tự tạo các tham số của nó, và mỗi class chỉ có một object. Đây là phần lõi của Spring.
+
+```java title="MiniContainer.java"
+import java.lang.reflect.Constructor;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+public class MiniContainer {
+    interface Repo { String load(); }
+    static class DbRepo implements Repo {
+        static int created = 0;
+        DbRepo() { created++; }
+        public String load() { return "dữ liệu"; }
+    }
+    static class Service {
+        final Repo repo;
+        Service(Repo repo) { this.repo = repo; }
+    }
+    static class Controller {
+        final Service service;
+        final Repo repo;
+        Controller(Service service, Repo repo) { this.service = service; this.repo = repo; }
+    }
+    static class A { A(B b) { } }
+    static class B { B(A a) { } }
+
+    private final Map<Class<?>, Class<?>> bindings = new HashMap<>();
+    private final Map<Class<?>, Object> singletons = new HashMap<>();
+    private final Set<Class<?>> creating = new LinkedHashSet<>();
+
+    <T> void bind(Class<T> type, Class<? extends T> implementation) { bindings.put(type, implementation); }
+
+    <T> T get(Class<T> type) {
+        return null;    // TODO
+    }
+
+    static String cycle(MiniContainer c) {
+        try {
+            c.get(A.class);
+            return "không lỗi";
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        }
+    }
+
+    public static void main(String[] args) {
+        MiniContainer c = new MiniContainer();
+        c.bind(Repo.class, DbRepo.class);
+        Controller controller = c.get(Controller.class);
+        check("tạo được cả cây phụ thuộc", "dữ liệu", controller == null ? null : controller.service.repo.load());
+        check("dùng chung một Repo", true, controller != null && controller.repo == controller.service.repo);
+        check("Repo chỉ được tạo một lần", 1, DbRepo.created);
+        check("get lần hai trả về cùng object", true, controller != null && c.get(Controller.class) == controller);
+        check("phát hiện phụ thuộc vòng", "Phụ thuộc vòng tại A", cycle(c));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `getDeclaredConstructors()[0].getParameterTypes()` cho biết cần tạo những gì trước.
+- Gọi đệ quy `get(...)` cho từng tham số.
+- Giữ một `Set` các class đang tạo dở để phát hiện vòng lặp, nếu không sẽ bị `StackOverflowError`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đây là lý do Spring báo `BeanCurrentlyInCreationException` khi hai bean cần nhau qua constructor: chưa bean nào tạo xong để đưa cho bean kia.
+
+```java
+Class<?> target = bindings.getOrDefault(type, type);
+Object existing = singletons.get(target);
+if (existing != null) return type.cast(existing);
+if (!creating.add(target)) throw new IllegalStateException("Phụ thuộc vòng tại " + target.getSimpleName());
+try {
+    Constructor<?> constructor = target.getDeclaredConstructors()[0];
+    constructor.setAccessible(true);
+    Class<?>[] types = constructor.getParameterTypes();
+    Object[] args = new Object[types.length];
+    for (int i = 0; i < types.length; i++) args[i] = get(types[i]);
+    Object created = constructor.newInstance(args);
+    singletons.put(target, created);
+    return type.cast(created);
+} catch (ReflectiveOperationException e) {
+    throw new IllegalStateException("Không tạo được " + target.getSimpleName(), e);
+} finally {
+    creating.remove(target);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Reflection cho phép chương trình lúc chạy mới tìm hiểu class: field, method, constructor, annotation, rồi đọc, sửa, gọi chúng mà không cần biết tên class lúc viết code. Bắt đầu từ object `Class` (lấy bằng `.class`, `getClass()`, `Class.forName`). `getDeclaredXxx` lấy mọi thành phần của chính class, `getXxx` lấy thành phần public kể cả kế thừa, và `setAccessible(true)` để truy cập private. Spring, Hibernate, Jackson, JUnit đều dựa vào reflection. Nhược điểm: chậm, mất kiểm tra lúc biên dịch, phá vỡ đóng gói. 

@@ -119,6 +119,194 @@ Có. Đó là tạo một **anonymous class** kế thừa abstract class và cà
 Để lớp con không thể override và làm thay đổi thứ tự các bước, hay bỏ qua bước bắt buộc. Lớp con chỉ được tùy biến ở những điểm mà lớp cha cho phép (các method `abstract` hoặc `protected`).
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="TemplatePredict.java"
+public class TemplatePredict {
+    static abstract class Job {
+        final void run() {
+            System.out.println("bắt đầu " + name());
+            if (shouldSkip()) {
+                System.out.println("bỏ qua");
+                return;
+            }
+            try {
+                execute();
+            } finally {
+                cleanup();
+            }
+            System.out.println("xong");
+        }
+        String name() { return getClass().getSimpleName(); }
+        boolean shouldSkip() { return false; }
+        abstract void execute();
+        void cleanup() { System.out.println("dọn"); }
+    }
+    static class Backup extends Job {
+        void execute() { System.out.println("sao lưu"); }
+    }
+    static class Report extends Job {
+        String name() { return "báo cáo"; }
+        boolean shouldSkip() { return true; }
+        void execute() { System.out.println("viết"); }
+    }
+    static class Broken extends Job {
+        void execute() { throw new IllegalStateException("hỏng"); }
+    }
+
+    public static void main(String[] args) {
+        for (Job j : new Job[]{new Backup(), new Report(), new Broken()}) {
+            try {
+                j.run();
+            } catch (IllegalStateException e) {
+                System.out.println("lỗi: " + e.getMessage());
+            }
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+bắt đầu Backup
+sao lưu
+dọn
+xong
+bắt đầu báo cáo
+bỏ qua
+bắt đầu Broken
+dọn
+lỗi: hỏng
+```
+
+- `Report` override `shouldSkip` nên dừng trước `try`, vì vậy `cleanup` không chạy.
+- `Broken` ném exception trong `execute`. `finally` vẫn chạy `cleanup`, còn dòng `xong` thì không.
+- Lớp con chỉ quyết định **nội dung** từng bước. Thứ tự và phần dọn dẹp do lớp cha giữ.
+</details>
+
+### 2. Sửa lỗi
+
+`AdminPage` hiển thị được mà không kiểm tra quyền. Sửa để lớp con không thể vô tình bỏ bước kiểm tra.
+
+```java title="SecurePage.java"
+public class SecurePage {
+    static abstract class Page {
+        String render(String user) {
+            if (!user.equals("admin")) return "403";
+            return body();
+        }
+        protected abstract String body();
+    }
+
+    static class AdminPage extends Page {
+        @Override String render(String user) { return "Trang quản trị cho " + user; }
+        @Override protected String body() { return ""; }
+    }
+
+    public static void main(String[] args) {
+        System.out.println(new AdminPage().render("khách") + " (mong đợi 403)");
+        System.out.println(new AdminPage().render("admin"));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Người viết `AdminPage` override nhầm method khung thay vì bước `body()`, nên bước kiểm tra quyền biến mất. Đánh dấu khung là `final` thì sai lầm này thành lỗi biên dịch.
+
+```java
+final String render(String user) {
+    if (!user.equals("admin")) return "403";
+    return body();
+}
+
+@Override protected String body() { return "Trang quản trị"; }
+```
+</details>
+
+### 3. Tự viết
+
+Viết khung `DataImporter.run`: đọc các dòng, bỏ qua dòng không hợp lệ, lưu dòng hợp lệ, trả về chuỗi tổng kết. Sau đó viết `NumberImporter` chỉ nhận số nguyên.
+
+```java title="ImporterDemo.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class ImporterDemo {
+    static abstract class DataImporter {
+        /** Trả về dạng "lưu 2, bỏ 1". */
+        final String run(List<String> lines) {
+            return "";    // TODO
+        }
+        protected boolean isValid(String line) { return !line.isEmpty(); }
+        protected abstract void save(String line);
+    }
+
+    static class NumberImporter extends DataImporter {
+        final List<Integer> numbers = new ArrayList<>();
+        // TODO: chỉ nhận dòng là số nguyên, có thể có dấu trừ
+        @Override protected void save(String line) { }
+    }
+
+    static class TextImporter extends DataImporter {
+        final List<String> texts = new ArrayList<>();
+        @Override protected void save(String line) { texts.add(line); }
+    }
+
+    public static void main(String[] args) {
+        NumberImporter n = new NumberImporter();
+        check("tổng kết số", "lưu 2, bỏ 2", n.run(List.of(" 10 ", "abc", "", "-3")));
+        check("các số đã lưu", List.of(10, -3), n.numbers);
+        TextImporter t = new TextImporter();
+        check("tổng kết chữ", "lưu 2, bỏ 1", t.run(List.of("An", "   ", " Bình")));
+        check("chữ được bỏ khoảng trắng thừa", List.of("An", "Bình"), t.texts);
+        check("danh sách rỗng", "lưu 0, bỏ 0", new TextImporter().run(List.of()));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Việc bỏ khoảng trắng thừa nên nằm ở khung, để mọi lớp con đều được hưởng.
+- Giới hạn 9 chữ số để `Integer.parseInt` không bị tràn.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`isValid` là bước **có cài đặt mặc định**, `save` là bước **bắt buộc**. `TextImporter` chỉ cần viết một method.
+
+```java
+int saved = 0, skipped = 0;
+for (String line : lines) {
+    String clean = line.strip();
+    if (isValid(clean)) {
+        save(clean);
+        saved++;
+    } else {
+        skipped++;
+    }
+}
+return "lưu " + saved + ", bỏ " + skipped;
+
+@Override protected boolean isValid(String line) { return line.matches("-?\\d{1,9}"); }
+@Override protected void save(String line) { numbers.add(Integer.parseInt(line)); }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Trừu tượng là chỉ cho thấy cái cần thiết, tách hợp đồng ("làm được gì") khỏi cài đặt ("làm thế nào"). Java dùng interface để định nghĩa hợp đồng, và abstract class để dùng chung code và trạng thái giữa các lớp con, điển hình là Template Method pattern. Abstract class không tạo object trực tiếp được nhưng vẫn có constructor. Trừu tượng là chọn cái để lộ ra, còn đóng gói là bảo vệ cái được giấu đi.

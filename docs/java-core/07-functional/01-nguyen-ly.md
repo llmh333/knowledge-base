@@ -127,6 +127,172 @@ Không. Kết quả phụ thuộc vào thời điểm gọi (trạng thái bên 
 Có. In ra màn hình là side effect (thay đổi thế giới bên ngoài). Hàm vẫn chạy đúng, nhưng không còn là pure function theo định nghĩa.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Method nào là pure function? Với mỗi method, đoán xem gọi hai lần cùng tham số có ra cùng kết quả không, và có thay đổi gì bên ngoài không.
+
+```java title="PurePredict.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class PurePredict {
+    static int counter = 0;
+    static int rate = 10;
+
+    static int a(int x) { return x * 2; }
+    static int b(int x) { return x + ++counter; }
+    static int c(int x) { return x * rate; }
+    static List<Integer> d(List<Integer> l) { l.add(0); return l; }
+    static List<Integer> e(List<Integer> l) { List<Integer> r = new ArrayList<>(l); r.add(0); return r; }
+
+    public static void main(String[] args) {
+        System.out.println(a(5) + " " + a(5));                 // (1)
+        System.out.println(b(5) + " " + b(5));                 // (2)
+        int first = c(5);
+        rate = 20;
+        System.out.println(first + " " + c(5));                // (3)
+        List<Integer> data = new ArrayList<>(List.of(1));
+        System.out.println(d(data).size() + " " + d(data).size() + " " + data);  // (4)
+        List<Integer> data2 = new ArrayList<>(List.of(1));
+        System.out.println(e(data2).size() + " " + e(data2).size() + " " + data2); // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+10 10
+6 7
+50 100
+2 3 [1, 0, 0]
+2 2 [1]
+```
+
+Chỉ `a` và `e` là pure.
+
+- `b` đọc và sửa biến bên ngoài, nên vừa có side effect vừa cho kết quả khác nhau.
+- `c` không sửa gì, nhưng phụ thuộc vào `rate` có thể bị đổi.
+- `d` sửa tham số đầu vào. Bên gọi thấy list của mình dài ra.
+- `e` có sửa list `r`, nhưng đó là list tự tạo bên trong, không ai khác thấy. Nhìn từ ngoài, nó vẫn pure.
+</details>
+
+### 2. Sửa lỗi
+
+Tính giá sau giảm để **xem trước**, nhưng giỏ hàng thật bị đổi giá theo. Sửa `preview` thành pure function.
+
+```java title="PreviewBug.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class PreviewBug {
+    static int preview(List<Integer> prices, int percent) {
+        int total = 0;
+        for (int i = 0; i < prices.size(); i++) {
+            prices.set(i, prices.get(i) * (100 - percent) / 100);
+            total += prices.get(i);
+        }
+        return total;
+    }
+
+    public static void main(String[] args) {
+        List<Integer> cart = new ArrayList<>(List.of(1000, 2000));
+        System.out.println("Xem trước giảm 50%: " + preview(cart, 50));
+        System.out.println("Xem trước giảm 10%: " + preview(cart, 10) + " (mong đợi 2700)");
+        System.out.println("Giỏ hàng: " + cart + " (mong đợi [1000, 2000])");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Method trả về một con số nên trông như chỉ tính toán, nhưng bên trong lại ghi vào list của bên gọi. Lần gọi sau tính trên giá đã giảm. Bản mới chỉ đọc, nên gọi bao nhiêu lần cũng ra cùng kết quả.
+
+```java
+return prices.stream()
+        .mapToInt(p -> p * (100 - percent) / 100)
+        .sum();
+```
+</details>
+
+### 3. Tự viết
+
+Đoạn code mệnh lệnh trong `summaryOld` vừa lọc, vừa tính, vừa định dạng, và phụ thuộc ngày hiện tại. Tách thành ba pure function.
+
+```java title="PureRefactor.java"
+import java.time.LocalDate;
+import java.util.List;
+
+public class PureRefactor {
+    record Invoice(String id, long amount, LocalDate due) { }
+
+    static String summaryOld(List<Invoice> invoices) {
+        int count = 0;
+        long total = 0;
+        for (Invoice i : invoices) {
+            if (i.due().isBefore(LocalDate.now())) {
+                count++;
+                total += i.amount();
+            }
+        }
+        return count + " hóa đơn quá hạn, tổng " + total;
+    }
+
+    static List<Invoice> overdue(List<Invoice> invoices, LocalDate today) { return List.of(); }  // TODO
+    static long total(List<Invoice> invoices) { return 0; }                                      // TODO
+    static String summary(List<Invoice> invoices, LocalDate today) { return ""; }                // TODO
+
+    public static void main(String[] args) {
+        LocalDate today = LocalDate.of(2026, 3, 10);
+        List<Invoice> data = List.of(
+                new Invoice("H1", 100, today.minusDays(1)),
+                new Invoice("H2", 200, today),
+                new Invoice("H3", 300, today.minusMonths(1)));
+        check("lọc quá hạn, đến hạn hôm nay thì chưa tính", List.of("H1", "H3"),
+                overdue(data, today).stream().map(Invoice::id).toList());
+        check("tổng", 600L, total(data));
+        check("tổng của danh sách rỗng", 0L, total(List.of()));
+        check("tóm tắt", "2 hóa đơn quá hạn, tổng 400", summary(data, today));
+        check("ngày khác cho kết quả khác", "3 hóa đơn quá hạn, tổng 600", summary(data, today.plusDays(5)));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Đưa ngày hiện tại thành tham số thay vì gọi `LocalDate.now()` bên trong.
+- `summary` chỉ gọi hai hàm kia rồi ghép chuỗi.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`summaryOld` không kiểm tra được vì kết quả thay đổi theo ngày chạy. Khi ngày là tham số, mọi trường hợp đều kiểm tra được. Chỉ tầng ngoài cùng mới gọi `LocalDate.now()`.
+
+```java
+static List<Invoice> overdue(List<Invoice> invoices, LocalDate today) {
+    return invoices.stream().filter(i -> i.due().isBefore(today)).toList();
+}
+static long total(List<Invoice> invoices) {
+    return invoices.stream().mapToLong(Invoice::amount).sum();
+}
+static String summary(List<Invoice> invoices, LocalDate today) {
+    List<Invoice> late = overdue(invoices, today);
+    return late.size() + " hóa đơn quá hạn, tổng " + total(late);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Lập trình hàm xây chương trình từ các pure function: kết quả chỉ phụ thuộc tham số và không có side effect. Dữ liệu là immutable, hàm được truyền đi như giá trị, và code mô tả "muốn gì" thay vì "làm từng bước thế nào". Lợi ích là dễ test, dễ hiểu và an toàn đa luồng. Java là ngôn ngữ hướng đối tượng, nhưng từ Java 8 hỗ trợ phong cách hàm qua lambda, functional interface và Stream API.

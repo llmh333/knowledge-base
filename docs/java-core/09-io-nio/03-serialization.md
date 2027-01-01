@@ -125,6 +125,215 @@ Ném `NotSerializableException` lúc chạy (không phải lúc biên dịch). C
 Ném `InvalidClassException`, vì `serialVersionUID` được tự tính lại và đã khác. Nếu đã khai báo `serialVersionUID` cố định, file cũ đọc được bình thường, và field mới nhận giá trị mặc định.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="SerialPredict.java"
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+
+public class SerialPredict {
+    static class Base {                       // KHÔNG Serializable
+        int x = 1;
+        Base() { System.out.println("constructor Base"); }
+    }
+    static class Child extends Base implements Serializable {
+        int y = 2;
+        transient int z = 3;
+        Child() { System.out.println("constructor Child"); }
+    }
+    enum Color { RED }
+
+    @SuppressWarnings("unchecked")
+    static <T> T roundTrip(T obj) throws IOException, ClassNotFoundException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) { out.writeObject(obj); }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            return (T) in.readObject();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Child c = new Child();                                       // (1)
+        c.x = 10; c.y = 20; c.z = 30;
+        System.out.println("--- đọc lại");
+        Child d = roundTrip(c);                                      // (2)
+        System.out.println(d.x + " " + d.y + " " + d.z);             // (3)
+        List<Child> twice = new ArrayList<>(List.of(c, c));
+        List<Child> copy = roundTrip(twice);
+        System.out.println(copy.get(0) == copy.get(1));              // (4)
+        System.out.println(roundTrip(Color.RED) == Color.RED);       // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+constructor Base
+constructor Child
+--- đọc lại
+constructor Base
+1 20 0
+constructor Base
+true
+true
+```
+
+- (2) Constructor của `Child` không chạy, nhưng constructor của lớp cha **không** `Serializable` thì có.
+- (3) `x` thuộc lớp cha nên không được lưu, trở về 1. `y` được lưu. `z` là `transient` nên về 0, không phải 3.
+- (4) Hai phần tử cùng trỏ tới một object thì sau khi đọc lại vẫn vậy. Dòng `constructor Base` chỉ in một lần, vì object chỉ được tạo một lần.
+- (5) Enum được lưu theo tên và luôn trả về đúng hằng số đang có.
+</details>
+
+### 2. Sửa lỗi
+
+Lưu phiên làm việc thì báo lỗi. Sau khi thêm `transient` cho field gây lỗi, gọi `describe()` lại bị `NullPointerException`. Sửa trọn vẹn.
+
+```java title="SessionBug.java"
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+
+public class SessionBug {
+    static class Formatter {                          // không Serializable, không nên sửa class này
+        String format(String s) { return "[" + s + "]"; }
+    }
+
+    static class Session implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final String user;
+        private Formatter formatter = new Formatter();
+
+        Session(String user) { this.user = user; }
+        String describe() { return formatter.format(user); }
+    }
+
+    public static void main(String[] args) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        new ObjectOutputStream(bytes).writeObject(new Session("an"));
+        Session copy = (Session) new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())).readObject();
+        System.out.println(copy.describe());
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Mọi field không `transient` đều phải serialize được. `transient` giải quyết lỗi khi ghi, nhưng khi đọc lại field đó là `null`, vì cả constructor lẫn giá trị khởi tạo đều không chạy. Method private `readObject` là nơi dựng lại nó.
+
+```java
+private transient Formatter formatter = new Formatter();
+
+private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+    in.defaultReadObject();
+    formatter = new Formatter();              // dựng lại phần không được lưu
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết định dạng nhị phân của riêng bạn bằng `DataOutputStream`, thay cho serialization. Byte đầu tiên là phiên bản, gặp phiên bản lạ thì từ chối.
+
+```java title="BinaryFormat.java"
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+public class BinaryFormat {
+    record Product(int id, String name, long price) { }
+    static final int VERSION = 1;
+
+    static byte[] write(List<Product> products) throws IOException { return new byte[0]; }    // TODO
+    static List<Product> read(byte[] data) throws IOException { return List.of(); }            // TODO
+
+    static String errorOf(byte[] data) {
+        try {
+            read(data);
+            return "không lỗi";
+        } catch (IOException e) {
+            return "IOException";
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+        List<Product> products = List.of(new Product(1, "Bút chì", 5_000), new Product(2, "", Long.MAX_VALUE));
+        byte[] data = write(products);
+        check("đọc lại đúng", products, read(data));
+        check("danh sách rỗng chỉ tốn 5 byte", 5, write(List.of()).length);
+        check("phiên bản lạ bị từ chối", "IOException", errorOf(new byte[]{9, 0, 0, 0, 0}));
+        byte[] cut = data.length == 0 ? data : java.util.Arrays.copyOf(data, data.length - 3);
+        check("dữ liệu bị cắt cụt", "IOException", errorOf(cut));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Ghi số lượng phần tử trước, rồi tới từng phần tử. Đọc theo **đúng thứ tự** đã ghi.
+- `DataInputStream` ném `EOFException` (một loại `IOException`) khi thiếu dữ liệu.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Định dạng này chỉ tạo ra `Product`, nên không có nguy cơ tạo object tùy ý từ dữ liệu lạ như `ObjectInputStream`. Byte phiên bản cho phép thay đổi định dạng về sau. Trong thực tế, JSON hoặc Protobuf thường là lựa chọn hợp lý hơn.
+
+```java
+static byte[] write(List<Product> products) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (DataOutputStream out = new DataOutputStream(bytes)) {
+        out.writeByte(VERSION);
+        out.writeInt(products.size());
+        for (Product p : products) {
+            out.writeInt(p.id());
+            out.writeUTF(p.name());
+            out.writeLong(p.price());
+        }
+    }
+    return bytes.toByteArray();
+}
+
+static List<Product> read(byte[] data) throws IOException {
+    try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
+        int version = in.readByte();
+        if (version != VERSION) throw new IOException("Không hỗ trợ phiên bản " + version);
+        int size = in.readInt();
+        List<Product> products = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            products.add(new Product(in.readInt(), in.readUTF(), in.readLong()));
+        }
+        return products;
+    }
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Serialization chuyển object thành byte, deserialization dựng lại object từ byte. Class phải implements `Serializable` (marker interface), và mọi field cũng phải serialize được. Field `transient` và `static` không được lưu. Khi deserialize, constructor không chạy. Nên tự khai báo `serialVersionUID` để thay đổi nhỏ không làm hỏng dữ liệu cũ. Không bao giờ deserialize dữ liệu không tin cậy vì có thể bị chạy code từ xa. Ngày nay thường dùng JSON hoặc Protobuf thay thế.

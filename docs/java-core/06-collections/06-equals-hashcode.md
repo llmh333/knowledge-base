@@ -126,6 +126,174 @@ Không vi phạm: object `equals` nhau vẫn có hash bằng nhau. Nhưng mọi 
 Nếu field đó bị sửa khi object đang nằm trong `HashSet` hoặc làm key của `HashMap`, hash thay đổi và object bị "lạc" ở bucket cũ: không tìm thấy, không xóa được. Nên tính `hashCode` từ các field không đổi.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ContainsPredict.java"
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+public class ContainsPredict {
+    static class OnlyEquals {
+        final int id;
+        OnlyEquals(int id) { this.id = id; }
+        @Override public boolean equals(Object o) { return o instanceof OnlyEquals x && x.id == id; }
+    }
+    static class SameHash {
+        final int id;
+        SameHash(int id) { this.id = id; }
+        @Override public int hashCode() { return 1; }
+    }
+
+    public static void main(String[] args) {
+        List<Object> list = new ArrayList<>(List.of(new OnlyEquals(1), new SameHash(1)));
+        System.out.println(list.contains(new OnlyEquals(1)));          // (1)
+        System.out.println(list.contains(new SameHash(1)));            // (2)
+        Set<Object> set = new HashSet<>();
+        set.add(new SameHash(1));
+        set.add(new SameHash(1));
+        System.out.println(set.size());                                // (3)
+        OnlyEquals a = new OnlyEquals(5);
+        System.out.println(a.equals(null));                            // (4)
+        System.out.println(Objects.equals(null, null));                // (5)
+        System.out.println(List.of(1, 2).hashCode() == List.of(2, 1).hashCode()); // (6)
+        System.out.println(Set.of(1, 2).hashCode() == Set.of(2, 1).hashCode());   // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+true
+false
+2
+false
+true
+false
+true
+```
+
+- (1) `List.contains` chỉ dùng `equals`, không cần `hashCode`. Vì vậy lỗi thiếu `hashCode` thường bị bỏ sót cho tới khi dùng `HashSet`.
+- (2), (3) Cùng `hashCode` không có nghĩa là bằng nhau. Không override `equals` thì so sánh địa chỉ.
+- (4) `instanceof` trả về `false` với `null`, nên không cần kiểm tra riêng.
+- (6) `List` tính hash có xét thứ tự. (7) `Set` thì không, vì hai set cùng phần tử phải bằng nhau.
+</details>
+
+### 2. Sửa lỗi
+
+Đã viết cả `equals` lẫn `hashCode` nhưng `contains` vẫn trả về `false`.
+
+```java title="PointBug.java"
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+
+public class PointBug {
+    static class Point {
+        final int x, y;
+        Point(int x, int y) { this.x = x; this.y = y; }
+
+        public boolean equals(Point other) {
+            return x == other.x && y == other.y;
+        }
+        @Override public int hashCode() { return Objects.hash(x, y); }
+    }
+
+    public static void main(String[] args) {
+        Set<Point> set = new HashSet<>();
+        set.add(new Point(1, 2));
+        System.out.println("equals gọi trực tiếp: " + new Point(1, 2).equals(new Point(1, 2)));
+        System.out.println("contains: " + set.contains(new Point(1, 2)) + " (mong đợi true)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`equals(Point)` là **overload**, không phải override. Gọi trực tiếp thì đúng, nhưng `HashSet` gọi `equals(Object)`, tức là bản gốc của `Object`. Luôn ghi `@Override`: nếu chữ ký sai, trình biên dịch sẽ báo ngay.
+
+```java
+@Override public boolean equals(Object o) {
+    return o instanceof Point other && x == other.x && y == other.y;
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `equals` và `hashCode` cho `Money`. Hai số tiền bằng nhau khi cùng giá trị và cùng loại tiền, `10.0 USD` bằng `10.00 usd`.
+
+```java title="MoneyEquality.java"
+import java.math.BigDecimal;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+public class MoneyEquality {
+    static final class Money {
+        private final BigDecimal amount;
+        private final String currency;
+
+        Money(String amount, String currency) {
+            this.amount = new BigDecimal(amount);       // TODO: có cần chuẩn hóa không?
+            this.currency = currency;
+        }
+        // TODO: equals và hashCode
+    }
+
+    public static void main(String[] args) {
+        Money a = new Money("10.0", "USD"), b = new Money("10.00", "usd"), c = new Money("10", "USD");
+        check("phản xạ", true, a.equals(a));
+        check("bằng nhau dù khác số chữ số 0", true, a.equals(b));
+        check("đối xứng", true, b.equals(a));
+        check("bắc cầu", true, b.equals(c) && a.equals(c));
+        check("bằng nhau thì cùng hashCode", true, a.hashCode() == b.hashCode() && b.hashCode() == c.hashCode());
+        check("khác loại tiền", false, a.equals(new Money("10", "EUR")));
+        check("so với null", false, a.equals(null));
+        check("so với kiểu khác", false, a.equals("10 USD"));
+        check("bỏ trùng trong HashSet", 1, new HashSet<>(List.of(a, b, c)).size());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `BigDecimal.equals` coi `10.0` và `10.00` là khác nhau. `stripTrailingZeros()` đưa về cùng một dạng.
+- Chuẩn hóa trong constructor thì `equals` và `hashCode` đều đơn giản.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Nếu dùng `compareTo` trong `equals` mà vẫn tính `hashCode` từ số chưa chuẩn hóa, hai object bằng nhau sẽ khác `hashCode`, vi phạm hợp đồng.
+
+```java
+this.amount = new BigDecimal(amount).stripTrailingZeros();
+this.currency = currency.toUpperCase();
+
+@Override public boolean equals(Object o) {
+    return o instanceof Money m && amount.equals(m.amount) && currency.equals(m.currency);
+}
+@Override public int hashCode() { return Objects.hash(amount, currency); }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Mặc định `equals` so sánh bằng `==`. Override `equals` để so sánh theo nội dung thì bắt buộc override `hashCode`, vì `HashMap`/`HashSet` dùng `hashCode` để chọn bucket trước rồi mới gọi `equals`. Hợp đồng: `equals` nhau thì `hashCode` phải bằng nhau, còn hash bằng nhau thì chưa chắc `equals`. Dùng cùng một tập field cho cả hai method, ưu tiên field bất biến, và dùng `record` khi có thể.

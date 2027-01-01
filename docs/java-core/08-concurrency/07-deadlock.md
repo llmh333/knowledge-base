@@ -138,6 +138,221 @@ Không, vì `synchronized` là reentrant: thread đang giữ lock có thể lấ
 Ít khả năng. Deadlock làm các thread nằm chờ, nên CPU thường thấp. CPU 100% hay do vòng lặp vô hạn, livelock, busy waiting, hoặc GC chạy liên tục vì thiếu bộ nhớ. Thread dump vẫn là công cụ đầu tiên để kiểm tra.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Kịch bản nào bị kẹt?
+
+```java title="StuckPredict.java"
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+public class StuckPredict {
+    static void hold(Object first, Object second, CountDownLatch both, boolean nested) {
+        synchronized (first) {
+            both.countDown();
+            try {
+                both.await(300, TimeUnit.MILLISECONDS);   // chờ thread kia cũng giữ khóa đầu tiên
+            } catch (InterruptedException e) { return; }
+            if (nested) synchronized (second) { return; }
+        }
+        synchronized (second) { }
+    }
+
+    static void scenario(String name, Object a1, Object a2, Object b1, Object b2, boolean nested)
+            throws InterruptedException {
+        CountDownLatch both = new CountDownLatch(2);
+        Thread x = new Thread(() -> hold(a1, a2, both, nested));
+        Thread y = new Thread(() -> hold(b1, b2, both, nested));
+        for (Thread t : new Thread[]{x, y}) { t.setDaemon(true); t.start(); }
+        x.join(900);
+        y.join(900);
+        System.out.println(name + ": " + (x.isAlive() || y.isAlive() ? "kẹt" : "chạy xong"));
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Object p = new Object(), q = new Object(), r = new Object();
+        scenario("1. cùng thứ tự p-q, p-q", p, q, p, q, true);
+        scenario("2. cùng một khóa lồng nhau r-r, r-r", r, r, r, r, true);
+        scenario("3. ngược thứ tự, nhả khóa đầu trước khi lấy khóa sau", p, q, q, p, false);
+        scenario("4. ngược thứ tự p-q, q-p", p, q, q, p, true);
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1. cùng thứ tự p-q, p-q: chạy xong
+2. cùng một khóa lồng nhau r-r, r-r: chạy xong
+3. ngược thứ tự, nhả khóa đầu trước khi lấy khóa sau: chạy xong
+4. ngược thứ tự p-q, q-p: kẹt
+```
+
+- (1) Người đến sau chờ ngay ở khóa đầu tiên, không giữ gì cả, nên không có vòng chờ.
+- (2) `synchronized` là reentrant: thread đang giữ khóa vào lại được.
+- (3) Không ai vừa giữ khóa vừa chờ khóa khác, nên thứ tự không còn quan trọng.
+- (4) Mỗi thread giữ một khóa và chờ khóa của thread kia.
+</details>
+
+### 2. Sửa lỗi
+
+Kho hàng và báo cáo thỉnh thoảng cùng đứng im. Sửa để không thể deadlock.
+
+```java title="StockReport.java"
+public class StockReport {
+    static final Object stock = new Object();
+    static final Object report = new Object();
+
+    static void sell() {
+        synchronized (stock) {
+            pause();
+            synchronized (report) { System.out.println("Bán xong"); }
+        }
+    }
+
+    static void print() {
+        synchronized (report) {
+            pause();
+            synchronized (stock) { System.out.println("In xong"); }
+        }
+    }
+
+    static void pause() {
+        try {
+            Thread.sleep(300);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread a = new Thread(StockReport::sell), b = new Thread(StockReport::print);
+        a.setDaemon(true);
+        b.setDaemon(true);
+        a.start();
+        Thread.sleep(20);
+        b.start();
+        a.join(1000);
+        b.join(1000);
+        if (a.isAlive() || b.isAlive()) System.out.println("Bị deadlock!");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Hai method lấy cùng hai khóa nhưng ngược thứ tự. Quy ước một thứ tự duy nhất cho cả chương trình thì không thể tạo thành vòng chờ. Ghi quy ước đó thành comment ngay chỗ khai báo các khóa.
+
+```java
+synchronized (stock) {          // cùng thứ tự với sell(): stock trước, report sau
+    pause();
+    synchronized (report) { System.out.println("In xong"); }
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `transfer` bằng `tryLock`: không lấy được đủ hai khóa thì nhả ra và thử lại, sau `timeoutMs` thì trả về `false`. Không được deadlock dù hai bên chuyển ngược chiều nhau.
+
+```java title="TryLockTransfer.java"
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class TryLockTransfer {
+    static class Account {
+        final ReentrantLock lock = new ReentrantLock();
+        long balance;
+        Account(long balance) { this.balance = balance; }
+    }
+
+    /** Trả về false nếu không đủ tiền hoặc hết thời gian chờ. */
+    static boolean transfer(Account from, Account to, long amount, long timeoutMs) throws InterruptedException {
+        return false;    // TODO
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Account a = new Account(1000), b = new Account(1000);
+        check("chuyển thành công", true, transfer(a, b, 300, 1000));
+        check("số dư", "700 1300", a.balance + " " + b.balance);
+        check("không đủ tiền", false, transfer(a, b, 5000, 1000));
+
+        AtomicInteger ok = new AtomicInteger();
+        Thread[] threads = new Thread[4];
+        for (int i = 0; i < threads.length; i++) {
+            boolean forward = i % 2 == 0;
+            threads[i] = new Thread(() -> {
+                try {
+                    for (int k = 0; k < 50; k++) {
+                        if (forward ? transfer(a, b, 1, 5000) : transfer(b, a, 1, 5000)) ok.incrementAndGet();
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            threads[i].start();
+        }
+        for (Thread t : threads) t.join();
+        check("200 lượt chuyển ngược chiều đều xong", 200, ok.get());
+        check("tổng tiền không đổi", 2000L, a.balance + b.balance);
+
+        Account busy = new Account(0);
+        Thread holder = new Thread(busy.lock::lock);     // giữ khóa rồi kết thúc, không bao giờ nhả
+        holder.start();
+        holder.join();
+        check("hết thời gian chờ", false, transfer(a, busy, 1, 100));
+        check("hết giờ thì không mất tiền", 2000L, a.balance + b.balance);
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Mỗi `tryLock` thành công phải đi với một `unlock` trong `finally`.
+- Thử lại sau một khoảng nghỉ **ngẫu nhiên**, để hai thread không cứ nhường nhau mãi.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Deadlock cần điều kiện "giữ khóa và chờ vô hạn". `tryLock` phá điều kiện đó. Nếu nghỉ một khoảng cố định, hai thread có thể cùng thử, cùng thất bại, lặp mãi: đó là livelock.
+
+```java
+long deadline = System.nanoTime() + timeoutMs * 1_000_000;
+while (System.nanoTime() < deadline) {
+    if (from.lock.tryLock()) {
+        try {
+            if (to.lock.tryLock()) {
+                try {
+                    if (from.balance < amount) return false;
+                    from.balance -= amount;
+                    to.balance += amount;
+                    return true;
+                } finally {
+                    to.lock.unlock();
+                }
+            }
+        } finally {
+            from.lock.unlock();
+        }
+    }
+    Thread.sleep(0, ThreadLocalRandom.current().nextInt(1_000, 100_000));   // tránh livelock
+}
+return false;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Deadlock là khi các thread giữ lock của nhau và chờ nhau mãi mãi. Cần đủ bốn điều kiện: loại trừ lẫn nhau, giữ và chờ, không thể tước đoạt, chờ vòng tròn. Phòng tránh bằng cách lấy lock theo thứ tự cố định, dùng `tryLock` có timeout, và không gọi code bên ngoài khi đang giữ lock. Phát hiện bằng thread dump (`jstack`). Database tự phát hiện deadlock và rollback một transaction. Starvation là thread không bao giờ được chạy, livelock là các thread vẫn chạy nhưng nhường nhau mãi.

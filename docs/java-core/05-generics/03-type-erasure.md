@@ -118,6 +118,165 @@ Nếu chỉ truyền `List.class`, thư viện không biết phần tử là `Us
 Mảng kiểm tra kiểu phần tử lúc chạy, nhưng lúc chạy không thể phân biệt `ArrayList<String>` với `ArrayList<Integer>`, nên mảng không đảm bảo an toàn được. Java cấm tạo mảng của kiểu generic cụ thể. `ArrayList<?>` thì không hứa hẹn kiểu phần tử nào, nên được phép.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ErasurePredict.java"
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ErasurePredict {
+    static class Box<T> { public T get() { return null; } }
+    static class NumBox<T extends Number> { public T get() { return null; } }
+
+    @SuppressWarnings("unchecked")
+    static <T> T unsafe(Object o) { return (T) o; }
+
+    public static void main(String[] args) throws Exception {
+        Method a = Box.class.getMethod("get");
+        Method b = NumBox.class.getMethod("get");
+        System.out.println(a.getReturnType().getSimpleName());       // (1)
+        System.out.println(b.getReturnType().getSimpleName());       // (2)
+        System.out.println(a.getGenericReturnType());                // (3)
+        Object o = new ArrayList<Integer>();
+        System.out.println(o instanceof List<?>);                    // (4)
+        Object same = ErasurePredict.<Integer>unsafe("chuỗi");
+        System.out.println(same);                                    // (5)
+        try {
+            Integer n = unsafe("chuỗi");
+        } catch (ClassCastException e) {
+            System.out.println("ClassCastException");                // (6)
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Object
+Number
+T
+true
+chuỗi
+ClassCastException
+```
+
+- (1), (2) Sau khi biên dịch, `T` bị thay bằng `Object`, hoặc bằng giới hạn trên đầu tiên của nó.
+- (3) Thông tin trong **khai báo** vẫn được giữ lại và đọc được bằng reflection.
+- (4) Chỉ kiểm tra được `List<?>`. Viết `o instanceof List<Integer>` với `o` là `Object` thì lỗi biên dịch.
+- (5) `(T) o` không kiểm tra gì lúc chạy, và kết quả được gán vào `Object` nên không có phép ép kiểu nào.
+- (6) Gán vào `Integer` thì trình biên dịch chèn phép ép kiểu ở **bên gọi**, và lỗi xảy ra tại đó.
+</details>
+
+### 2. Sửa lỗi
+
+Hai method này không biên dịch được. Sửa mà vẫn giữ được hai cách in khác nhau.
+
+```java title="ClashBug.java"
+import java.util.List;
+
+public class ClashBug {
+    static String print(List<String> names) { return String.join(", ", names); }
+    static String print(List<Integer> numbers) {
+        return "tổng " + numbers.stream().mapToInt(Integer::intValue).sum();
+    }
+
+    public static void main(String[] args) {
+        System.out.println(print(List.of("An", "Bình")));
+        System.out.println(print(List.of(1, 2, 3)));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Sau type erasure, cả hai đều thành `print(List)`: trùng chữ ký, nên báo `name clash`. Không có cách nào overload theo tham số kiểu. Đặt tên khác nhau là cách rõ ràng nhất.
+
+```java
+static String printNames(List<String> names) { return String.join(", ", names); }
+static String printNumbers(List<Integer> numbers) {
+    return "tổng " + numbers.stream().mapToInt(Integer::intValue).sum();
+}
+
+System.out.println(printNames(List.of("An", "Bình")));
+System.out.println(printNumbers(List.of(1, 2, 3)));
+```
+</details>
+
+### 3. Tự viết
+
+Viết `TypedMap`: mỗi key là một `Class<T>`, lấy ra đúng kiểu `T` mà bên gọi không phải ép kiểu. Giá trị sai kiểu (do raw type) phải bị chặn ngay lúc `put`.
+
+```java title="TypedMapDemo.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class TypedMapDemo {
+    static class TypedMap {
+        private final Map<Class<?>, Object> values = new HashMap<>();
+
+        <T> void put(Class<T> type, T value) { }            // TODO
+        <T> T get(Class<T> type) { return null; }           // TODO
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static String putWrongType(TypedMap map) {
+        try {
+            map.put((Class) Integer.class, "không phải số");
+            return "lọt qua";
+        } catch (ClassCastException e) {
+            return "bị chặn";
+        }
+    }
+
+    public static void main(String[] args) {
+        TypedMap map = new TypedMap();
+        map.put(String.class, "xin chào");
+        map.put(Integer.class, 42);
+        String s = map.get(String.class);       // không cần ép kiểu
+        Integer n = map.get(Integer.class);
+        check("lấy String", "xin chào", s);
+        check("lấy Integer", 42, n);
+        check("chưa có thì null", null, map.get(Double.class));
+        check("sai kiểu bị chặn khi put", "bị chặn", putWrongType(map));
+        check("giá trị cũ còn nguyên", 42, map.get(Integer.class));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `Class<T>` có method `cast(Object)`: kiểm tra kiểu lúc chạy và trả về `T`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`Class<T>` mang thông tin kiểu sống sót qua type erasure. Spring cũng dùng cách này: `context.getBean(OrderService.class)`.
+
+```java
+<T> void put(Class<T> type, T value) {
+    values.put(type, type.cast(value));             // ném lỗi ngay nếu sai kiểu
+}
+<T> T get(Class<T> type) {
+    return type.cast(values.get(type));             // không cần @SuppressWarnings
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Generics chỉ tồn tại lúc biên dịch: `javac` kiểm tra kiểu rồi xóa đi, thay `T` bằng giới hạn của nó (thường là `Object`) và tự chèn cast. Java chọn cách này để tương thích ngược với code viết trước Java 5. Hệ quả là không thể `new T()`, không tạo được mảng `T[]`, không `instanceof List<String>` được, và không overload được theo tham số kiểu. Thông tin generics trong khai báo vẫn còn, nên Jackson và Spring dùng `TypeReference` để lấy lại kiểu đầy đủ.

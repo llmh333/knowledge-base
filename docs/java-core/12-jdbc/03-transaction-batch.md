@@ -216,6 +216,233 @@ Không, mặc định Spring commit với checked exception. Phải khai báo `@
 Cả hai đơn được tạo trong khi chỉ có 1 sản phẩm (lost update, bán vượt kho). READ COMMITTED không ngăn được việc này. Sửa bằng một câu cập nhật có điều kiện `UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0` rồi kiểm tra số dòng bị ảnh hưởng, hoặc `SELECT ... FOR UPDATE`, hoặc khóa lạc quan với cột version.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Kết nối A chưa commit thì kết nối B thấy gì?
+
+```java title="VisibilityPredict.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+
+public class VisibilityPredict {
+    static int count(Connection c) throws SQLException {
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM log")) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    static void insert(Connection c) throws SQLException {
+        try (Statement st = c.createStatement()) { st.executeUpdate("INSERT INTO log VALUES (1)"); }
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection a = DriverManager.getConnection("jdbc:h2:mem:v"); Connection b = DriverManager.getConnection("jdbc:h2:mem:v")) {
+            try (Statement st = a.createStatement()) { st.execute("CREATE TABLE log (x INT)"); }
+            insert(a);
+            System.out.println(count(a) + " " + count(b));       // (1)
+            a.setAutoCommit(false);
+            insert(a);
+            System.out.println(count(a) + " " + count(b));       // (2)
+            Savepoint sp = a.setSavepoint();
+            insert(a);
+            insert(a);
+            a.rollback(sp);
+            System.out.println(count(a) + " " + count(b));       // (3)
+            a.commit();
+            System.out.println(count(a) + " " + count(b));       // (4)
+            insert(a);
+            a.rollback();
+            System.out.println(count(a) + " " + count(b));       // (5)
+            insert(a);
+            a.setAutoCommit(true);
+            System.out.println(count(a) + " " + count(b));       // (6)
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1 1
+2 1
+2 1
+2 2
+2 2
+3 3
+```
+
+- (1) Mặc định, mỗi câu lệnh tự commit ngay.
+- (2) A thấy thay đổi của chính mình, B thì chưa.
+- (3) Quay về savepoint chỉ hủy phần sau nó. Dòng thêm trước savepoint vẫn còn, nhưng chưa commit.
+- (6) Bật lại auto-commit khi đang có transaction dở thì nó được **commit**, không phải hủy. Đây là lý do phải `rollback()` rõ ràng khi có lỗi.
+</details>
+
+### 2. Sửa lỗi
+
+Hai người cùng rút tiền từ tài khoản 100: một người rút 30, một người rút 50. Số dư cuối phải là 20.
+
+```java title="LostUpdate.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class LostUpdate {
+    static int balance(Connection c) throws SQLException {
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT balance FROM account")) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    static int update(Connection c, String sql) throws SQLException {
+        try (Statement st = c.createStatement()) { return st.executeUpdate(sql); }
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection a = DriverManager.getConnection("jdbc:h2:mem:l"); Connection b = DriverManager.getConnection("jdbc:h2:mem:l")) {
+            update(a, "CREATE TABLE account (balance INT)");
+            update(a, "INSERT INTO account VALUES (100)");
+            int seenByA = balance(a);           // cả hai cùng đọc trước khi ai kịp ghi
+            int seenByB = balance(b);
+            update(a, "UPDATE account SET balance = " + (seenByA - 30));
+            update(b, "UPDATE account SET balance = " + (seenByB - 50));
+            System.out.println("Số dư: " + balance(a) + " (mong đợi 20)");
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Đọc ra, tính trong Java rồi ghi đè là race condition, chỉ khác là nó xảy ra ở database. Lần ghi sau xóa mất lần ghi trước, gọi là **lost update**. Đặt cả hai vào transaction với mức `READ COMMITTED` mặc định cũng không đủ.
+
+Để database tự tính trong một câu `UPDATE` thì an toàn, vì dòng được khóa khi cập nhật. Số dòng trả về cho biết có đủ tiền hay không. Khi logic phức tạp hơn, dùng `SELECT ... FOR UPDATE` hoặc cột phiên bản.
+
+```java
+int doneA = update(a, "UPDATE account SET balance = balance - 30 WHERE balance >= 30");
+int doneB = update(b, "UPDATE account SET balance = balance - 50 WHERE balance >= 50");
+if (doneA == 0 || doneB == 0) System.out.println("Có người không đủ tiền");
+```
+</details>
+
+### 3. Tự viết
+
+Viết `inTransaction`: chạy một khối việc, thành công thì commit, có exception thì rollback và ném lại nguyên vẹn. Luôn trả kết nối về trạng thái cũ.
+
+```java title="TxTemplate.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class TxTemplate {
+    @FunctionalInterface
+    interface Work<T> { T run(Connection c) throws SQLException; }
+
+    static <T> T inTransaction(Connection c, Work<T> work) throws SQLException {
+        return work.run(c);    // TODO
+    }
+
+    static int update(Connection c, String sql) throws SQLException {
+        try (Statement st = c.createStatement()) { return st.executeUpdate(sql); }
+    }
+
+    static String balances(Connection c) throws SQLException {
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT balance FROM account ORDER BY id")) {
+            rs.next();
+            int first = rs.getInt(1);
+            rs.next();
+            return first + " " + rs.getInt(1);
+        }
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:t")) {
+            update(c, "CREATE TABLE account (id INT PRIMARY KEY, balance INT)");
+            update(c, "INSERT INTO account VALUES (1, 100), (2, 0)");
+
+            int rows = inTransaction(c, x -> update(x, "UPDATE account SET balance = balance - 40 WHERE id = 1")
+                    + update(x, "UPDATE account SET balance = balance + 40 WHERE id = 2"));
+            check("trả về kết quả", 2, rows);
+            check("đã commit", "60 40", balances(c));
+
+            String error = "không lỗi";
+            try {
+                inTransaction(c, x -> {
+                    update(x, "UPDATE account SET balance = balance - 60 WHERE id = 1");
+                    throw new IllegalStateException("mất điện");
+                });
+            } catch (IllegalStateException e) {
+                error = e.getMessage();
+            }
+            check("ném lại đúng exception", "mất điện", error);
+            check("đã rollback", "60 40", balances(c));
+            check("trả lại auto-commit", true, c.getAutoCommit());
+
+            try {
+                inTransaction(c, x -> {
+                    update(x, "UPDATE account SET balance = 0 WHERE id = 1");
+                    return update(x, "INSERT INTO account VALUES (2, 5)");      // trùng khóa chính
+                });
+            } catch (SQLException e) {
+                error = "SQLException";
+            }
+            check("lỗi SQL cũng rollback", "SQLException 60 40", error + " " + balances(c));
+        }
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Thứ tự: nhớ trạng thái cũ, tắt auto-commit, chạy, commit. Lỗi thì rollback rồi ném lại. `finally` trả lại trạng thái.
+- Rollback phải xảy ra **trước** khi bật lại auto-commit, nếu không phần dở dang sẽ được commit.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`TransactionTemplate` và `@Transactional` của Spring làm đúng việc này. Điểm khác: Spring mặc định **không** rollback với checked exception, còn bản này thì có.
+
+```java
+boolean before = c.getAutoCommit();
+c.setAutoCommit(false);
+try {
+    T result = work.run(c);
+    c.commit();
+    return result;
+} catch (SQLException | RuntimeException | Error e) {
+    try {
+        c.rollback();
+    } catch (SQLException rollbackError) {
+        e.addSuppressed(rollbackError);      // không để lỗi rollback che mất lỗi gốc
+    }
+    throw e;
+} finally {
+    c.setAutoCommit(before);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Transaction gộp nhiều thao tác thành một đơn vị theo ACID. JDBC mặc định autocommit, nên muốn gộp thì `setAutoCommit(false)`, `commit()` khi thành công, `rollback()` khi lỗi. Có bốn mức isolation, từ READ UNCOMMITTED tới SERIALIZABLE, lần lượt chặn dirty read, non-repeatable read, phantom read. PostgreSQL mặc định READ COMMITTED, MySQL mặc định REPEATABLE READ. `@Transactional` của Spring làm đúng các bước JDBC đó và gắn connection vào thread, chỉ rollback với unchecked exception theo mặc định. Batch gom nhiều câu lệnh để giảm số lượt đi về, nên kết hợp với một transaction và chia lô.

@@ -120,6 +120,157 @@ Không có quan hệ happens-before giữa lệnh ghi và lệnh đọc, nên JV
 Không. Quy tắc monitor lock chỉ áp dụng cho `unlock` và `lock` **trên cùng một object**. Đồng bộ trên hai object khác nhau không đảm bảo visibility hay loại trừ lẫn nhau.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Dòng nào **chắc chắn** ra đúng giá trị đó trên mọi máy, và nhờ quy tắc nào? Không biến nào là `volatile`, trừ `done`.
+
+```java title="VisiblePredict.java"
+public class VisiblePredict {
+    static int a = 0, b = 0, c = 0;
+    static volatile boolean done = false;
+    static final Object lock = new Object();
+    static int shared = 0;
+
+    public static void main(String[] args) throws InterruptedException {
+        a = 1;
+        Thread t = new Thread(() -> {
+            System.out.println("a = " + a);        // (1)
+            b = 2;
+            synchronized (lock) { shared = 10; }
+            c = 3;
+            done = true;
+        });
+        t.start();
+        while (!done) Thread.onSpinWait();
+        System.out.println("c = " + c);            // (2)
+        synchronized (lock) {
+            System.out.println("shared = " + shared); // (3)
+        }
+        t.join();
+        System.out.println("b = " + b);            // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+a = 1
+c = 3
+shared = 10
+b = 2
+```
+
+Cả bốn dòng đều được đảm bảo:
+
+- (1) Mọi thứ ghi trước `start()` đều thấy được trong thread mới.
+- (2) Ghi `c` đứng trước ghi `volatile done`. Đọc `done` thấy `true` thì cũng thấy mọi thứ ghi trước đó.
+- (3) Nhả khóa rồi lấy lại cùng khóa đó tạo ra happens-before. Ở đây `done` cũng đã đảm bảo rồi.
+- (4) Mọi thứ thread kia ghi đều thấy được sau `join()`.
+
+Nếu bỏ `volatile` ở `done` thì (2) và (3) không còn được đảm bảo bởi `done`, và vòng `while` có thể không bao giờ kết thúc.
+</details>
+
+### 2. Sửa lỗi
+
+Ra lệnh dừng nhưng worker vẫn chạy mãi.
+
+```java title="StopFlag.java"
+public class StopFlag {
+    static boolean stop = false;
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread worker = new Thread(() -> {
+            long count = 0;
+            while (!stop) count++;
+            System.out.println("Worker đã dừng");
+        });
+        worker.setDaemon(true);      // để chương trình vẫn thoát được
+        worker.start();
+        Thread.sleep(500);
+        stop = true;
+        worker.join(1000);
+        System.out.println("Worker còn chạy: " + worker.isAlive() + " (mong đợi false)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Không có `volatile`, JIT được phép coi `stop` không đổi trong vòng lặp và chỉ đọc nó một lần. Thread kia ghi `true` nhưng vòng lặp không bao giờ đọc lại.
+
+Thêm một lệnh in vào trong vòng lặp thường làm lỗi "biến mất", vì `println` có `synchronized` bên trong. Đừng nhầm điều đó với việc đã sửa xong.
+
+```java
+static volatile boolean stop = false;
+```
+</details>
+
+### 3. Tự viết
+
+Cấu hình gồm `host` và `port` được cập nhật khi đang chạy. Người đọc không bao giờ được thấy `host` mới đi với `port` cũ. Viết `ConfigHolder` không dùng khóa.
+
+```java title="ConfigHolderDemo.java"
+public class ConfigHolderDemo {
+    record Config(String host, int port) { }
+
+    static class ConfigHolder {
+        private String host = "a";
+        private int port = 1;
+        void update(String host, int port) { }                 // TODO
+        Config current() { return new Config(host, port); }    // TODO
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        ConfigHolder holder = new ConfigHolder();
+        check("cấu hình ban đầu", new Config("a", 1), holder.current());
+        holder.update("b", 2);
+        check("sau khi cập nhật", new Config("b", 2), holder.current());
+
+        Thread writer = new Thread(() -> {
+            for (int i = 0; i < 200_000; i++) {
+                if (i % 2 == 0) holder.update("a", 1); else holder.update("b", 2);
+            }
+        });
+        writer.start();
+        int torn = 0;
+        while (writer.isAlive()) {
+            Config c = holder.current();
+            if (c.host().equals("a") != (c.port() == 1)) torn++;
+        }
+        check("số lần thấy cặp giá trị lệch nhau", 0, torn);
+        check("giá trị cuối cùng", new Config("b", 2), holder.current());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Gom hai giá trị vào một object immutable. Chỉ cần đổi **một** tham chiếu.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Hai field `volatile` riêng lẻ vẫn sai, vì người đọc có thể đọc xen giữa hai lần ghi. Ghi một tham chiếu `volatile` là một bước duy nhất, và happens-before đảm bảo nội dung `Config` đã sẵn sàng.
+
+```java
+private volatile Config current = new Config("a", 1);
+void update(String host, int port) { current = new Config(host, port); }
+Config current() { return current; }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Mỗi thread có stack riêng, còn object nằm trên heap dùng chung. Vì mỗi nhân CPU có cache riêng và lệnh có thể bị sắp xếp lại, một thread có thể không thấy, hoặc thấy sai thứ tự, những gì thread khác ghi. Java Memory Model giải quyết bằng quan hệ happens-before: unlock trước lock trên cùng monitor, ghi volatile trước đọc volatile, `start()` trước thân thread, thân thread trước khi `join()` trả về, và có tính bắc cầu.

@@ -119,6 +119,187 @@ Không trực tiếp được, vì method static không có `this` để làm ob
 Builder được tạo **trước** khi có object chính (nó dùng để tạo object chính), nên không có object outer nào để gắn vào. Nó chỉ cần nằm bên trong để truy cập được constructor `private` của class chính.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ScopePredict.java"
+public class ScopePredict {
+    private int x = 1;
+    private static int created = 0;
+
+    class Inner {
+        int x = 2;
+        Inner() { created++; }
+        void print(int x) {
+            System.out.println(x + " " + this.x + " " + ScopePredict.this.x);
+        }
+        void bump() { ScopePredict.this.x += 10; }
+    }
+
+    public static void main(String[] args) {
+        ScopePredict p = new ScopePredict();
+        ScopePredict q = new ScopePredict();
+        Inner a = p.new Inner();
+        Inner b = p.new Inner();
+        Inner c = q.new Inner();
+        a.print(3);                          // (1)
+        a.bump();
+        b.print(3);                          // (2)
+        c.print(3);                          // (3)
+        System.out.println(created);         // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+3 2 1
+3 2 11
+3 2 1
+3
+```
+
+- (1) `x` là tham số gần nhất, `this.x` là field của `Inner`, `ScopePredict.this.x` là field của object bên ngoài.
+- (2) `a` và `b` cùng gắn với `p`, nên `b` thấy thay đổi do `a.bump()` tạo ra.
+- (3) `c` gắn với `q`, là một object khác, không bị ảnh hưởng.
+- (4) `created` là `static`, đếm chung cho tất cả.
+</details>
+
+### 2. Sửa lỗi
+
+Mỗi `Report` chỉ cần giữ tiêu đề và kích thước dữ liệu gốc, nhưng chương trình hết bộ nhớ khi giữ 20 báo cáo. Chạy bằng `java -Xmx64m ReportLeak.java`.
+
+```java title="ReportLeak.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class ReportLeak {
+    private final byte[] rawData = new byte[10 * 1024 * 1024];    // 10 MB dữ liệu thô
+
+    class Report {
+        final String title;
+        Report(String title) { this.title = title; }
+        int rawSize() { return rawData.length; }
+    }
+
+    Report build(int i) { return new Report("Báo cáo " + i); }
+
+    public static void main(String[] args) {
+        List<Report> reports = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            reports.add(new ReportLeak().build(i));
+        }
+        System.out.println("Đã giữ " + reports.size() + " báo cáo");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`Report` là inner class và có dùng `rawData`, nên mỗi object giữ một tham chiếu ẩn tới `ReportLeak`, kèm theo 10 MB dữ liệu thô. Đổi sang `static` thì tham chiếu đó mất đi, và phần dữ liệu cần dùng được truyền vào qua constructor.
+
+Từ JDK 18, `javac` tự bỏ tham chiếu ẩn nếu inner class không hề dùng tới object bên ngoài. Đừng dựa vào điều này: chỉ cần ai đó đọc một field của class ngoài là rò rỉ quay lại.
+
+```java
+static class Report {
+
+final int rawSize;
+Report(String title, int rawSize) {
+    this.title = title;
+    this.rawSize = rawSize;    // chỉ giữ con số cần dùng, không giữ cả mảng
+}
+int rawSize() { return rawSize; }
+
+Report build(int i) { return new Report("Báo cáo " + i, rawData.length); }
+```
+</details>
+
+### 3. Tự viết
+
+Viết `Builder` là static nested class cho `HttpRequest`. Mặc định method là `GET`, timeout 30 giây. Thiếu `url` thì `build()` ném `IllegalStateException`.
+
+```java title="BuilderDemo.java"
+public class BuilderDemo {
+    static class HttpRequest {
+        final String url;
+        final String method;
+        final int timeoutSeconds;
+
+        private HttpRequest(Builder b) {
+            this.url = b.url;
+            this.method = b.method;
+            this.timeoutSeconds = b.timeoutSeconds;
+        }
+
+        static class Builder {
+            private String url;
+            private String method = "GET";
+            private int timeoutSeconds = 30;
+
+            // TODO: gán giá trị vào field và kiểm tra url trong build()
+            Builder url(String url) { return this; }
+            Builder method(String method) { return this; }
+            Builder timeoutSeconds(int seconds) { return this; }
+            HttpRequest build() { return new HttpRequest(this); }
+        }
+    }
+
+    static boolean failsWithoutUrl() {
+        try {
+            new HttpRequest.Builder().method("POST").build();
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        }
+    }
+
+    public static void main(String[] args) {
+        HttpRequest r = new HttpRequest.Builder().url("/orders").build();
+        check("url", "/orders", r.url);
+        check("method mặc định", "GET", r.method);
+        check("timeout mặc định", 30, r.timeoutSeconds);
+        HttpRequest p = new HttpRequest.Builder().url("/orders").method("POST").timeoutSeconds(5).build();
+        check("đổi method", "POST", p.method);
+        check("đổi timeout", 5, p.timeoutSeconds);
+        check("thiếu url thì báo lỗi", true, failsWithoutUrl());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Mỗi method gán field rồi `return this` để nối được nhiều lời gọi.
+- Constructor của `HttpRequest` là `private`, nhưng class lồng bên trong vẫn gọi được.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Kiểm tra điều kiện trong `build()` đảm bảo không bao giờ có một `HttpRequest` thiếu dữ liệu.
+
+```java
+Builder url(String url) { this.url = url; return this; }
+Builder method(String method) { this.method = method; return this; }
+Builder timeoutSeconds(int seconds) { this.timeoutSeconds = seconds; return this; }
+HttpRequest build() {
+    if (url == null) throw new IllegalStateException("Thiếu url");
+    return new HttpRequest(this);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Static nested class không gắn với object bên ngoài, dùng như class bình thường được gom nhóm. Inner class giữ một tham chiếu ẩn tới object bên ngoài, nên truy cập được field của outer nhưng có thể gây rò rỉ bộ nhớ nếu sống lâu hơn outer. Biến cục bộ dùng trong anonymous class hoặc lambda phải effectively final, vì giá trị của nó được copy vào object. Không cần truy cập outer thì luôn dùng `static`.

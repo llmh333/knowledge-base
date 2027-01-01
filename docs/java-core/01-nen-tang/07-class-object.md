@@ -167,6 +167,141 @@ Không. Trình biên dịch tạo constructor mặc định cho `Child`, trong �
 Không. Lớp con khai báo method static cùng chữ ký chỉ **che** (hide) method của lớp cha. Method nào được gọi phụ thuộc vào **kiểu khai báo** của biến lúc biên dịch, không phụ thuộc kiểu thực của object. Vì vậy không có đa hình với method static.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Mỗi dòng gọi phiên bản `show` nào?
+
+```java title="OverloadPredict.java"
+public class OverloadPredict {
+    static void show(long x)    { System.out.println("long"); }
+    static void show(Integer x) { System.out.println("Integer"); }
+    static void show(Object x)  { System.out.println("Object"); }
+    static void show(String x)  { System.out.println("String"); }
+    static void show(int... x)  { System.out.println("int..."); }
+
+    public static void main(String[] args) {
+        show(5);                      // (1)
+        show('a');                    // (2)
+        show(Integer.valueOf(5));     // (3)
+        show(5.0);                    // (4)
+        Object o = "chuỗi";
+        show(o);                      // (5)
+        show();                       // (6)
+        show(1, 2);                   // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+long
+long
+Integer
+Object
+Object
+int...
+int...
+```
+
+- (1), (2) Trình biên dịch thử nâng kiểu nguyên thủy trước, rồi mới tới boxing. `int` và `char` đều nâng được lên `long`.
+- (4) `double` không nâng lên `long` được, nên được boxing thành `Double` và khớp `Object`.
+- (5) Overload được chọn theo kiểu **khai báo** của biến lúc biên dịch, không theo object thật.
+- (6), (7) Varargs là lựa chọn cuối cùng, chỉ dùng khi không bản nào khác khớp.
+
+Gọi `show(null)` sẽ lỗi biên dịch, vì `Integer`, `String` và `int[]` đều khớp và không bên nào cụ thể hơn.
+</details>
+
+### 2. Sửa lỗi
+
+Tạo sản phẩm xong thì tên là `null`, giá là 0.
+
+```java title="Product.java"
+public class Product {
+    private String name;
+    private int price;
+
+    Product(String name, int price) {
+        name = name;
+        price = price;
+    }
+
+    public static void main(String[] args) {
+        Product p = new Product("Bàn phím", 500_000);
+        System.out.println(p.name + " - " + p.price);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Trong constructor, tham số che field cùng tên. `name = name` gán tham số cho chính nó, còn field giữ giá trị mặc định. Khai báo field là `final` thì trình biên dịch sẽ báo lỗi này ngay, vì field chưa được gán.
+
+```java
+this.name = name;
+this.price = price;
+```
+</details>
+
+### 3. Tự viết
+
+Viết class `Ticket`: mỗi vé tạo ra có số thứ tự tăng dần từ 1, và `Ticket.created()` trả về tổng số vé đã tạo.
+
+```java title="TicketDemo.java"
+public class TicketDemo {
+    static class Ticket {
+        // TODO: thêm field và sửa các method
+        Ticket() { }
+        int number() { return 0; }
+        static int created() { return 0; }
+    }
+
+    public static void main(String[] args) {
+        check("chưa tạo vé nào", 0, Ticket.created());
+        Ticket a = new Ticket();
+        Ticket b = new Ticket();
+        Ticket c = new Ticket();
+        check("vé đầu", 1, a.number());
+        check("vé thứ ba", 3, c.number());
+        check("vé thứ hai không đổi", 2, b.number());
+        check("tổng số vé", 3, Ticket.created());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Cần hai field: một field `static` để đếm chung, một field riêng cho mỗi vé.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Nếu cả hai field đều `static`, mọi vé sẽ có cùng một số. Cách đếm này cũng chưa an toàn khi nhiều thread cùng tạo vé, sẽ gặp lại ở phần Concurrency.
+
+```java
+private static int counter = 0;     // thuộc về class, mọi object dùng chung
+private final int number;           // thuộc về từng object
+
+Ticket() {
+    counter++;
+    number = counter;
+}
+int number() { return number; }
+static int created() { return counter; }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Class là bản thiết kế, object là thể hiện được tạo bằng `new` trên heap. Thành phần `static` thuộc về class và có một bản duy nhất, thành phần instance thì mỗi object một bản. Java luôn truyền tham trị: với object, đó là bản sao địa chỉ, nên sửa nội dung thì bên ngoài thấy còn gán lại thì không. Constructor mặc định chỉ được tạo khi bạn không viết constructor nào. Khi khởi tạo, static chạy một lần, rồi tới phần lớp cha, sau đó mới tới lớp con.

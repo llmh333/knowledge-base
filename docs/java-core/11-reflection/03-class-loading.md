@@ -154,6 +154,178 @@ Không. Theo parent delegation, yêu cầu nạp `java.lang.String` được chu
 Không. Hằng số kiểu nguyên thủy hoặc `String` được trình biên dịch chép thẳng giá trị 42 vào nơi dùng, nên lúc chạy không cần đụng tới class `Config`. Nếu hằng số là kết quả của một lời gọi method (`static final int X = compute();`) thì đọc nó sẽ làm class được khởi tạo.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Khối `static` nào chạy, và vào lúc nào?
+
+```java title="InitPredict.java"
+public class InitPredict {
+    static class Parent {
+        static int value = 1;
+        static { System.out.println("  khởi tạo Parent"); }
+    }
+    static class Child extends Parent {
+        static { System.out.println("  khởi tạo Child"); }
+        static final String NAME = "con";
+    }
+    static class Other {
+        static { System.out.println("  khởi tạo Other"); }
+        static final Integer BOXED = 5;
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.out.println("1. tạo mảng");
+        Child[] array = new Child[3];
+        System.out.println("2. hằng số " + Child.NAME);
+        System.out.println("3. field của lớp cha");
+        int v = Child.value;
+        System.out.println("4. nạp nhưng không khởi tạo");
+        Class<?> c = Class.forName("InitPredict$Child", false, InitPredict.class.getClassLoader());
+        System.out.println("5. Class.forName thường");
+        Class.forName("InitPredict$Child");
+        System.out.println("6. static final Integer");
+        int b = Other.BOXED;
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1. tạo mảng
+2. hằng số con
+3. field của lớp cha
+  khởi tạo Parent
+4. nạp nhưng không khởi tạo
+5. Class.forName thường
+  khởi tạo Child
+6. static final Integer
+  khởi tạo Other
+```
+
+- (1) Tạo mảng không tạo object `Child` nào.
+- (2) Hằng chuỗi được chép thẳng vào nơi dùng khi biên dịch.
+- (3) Field thuộc `Parent` nên chỉ `Parent` được khởi tạo, dù viết `Child.value`.
+- (5) `Child` được khởi tạo. `Parent` đã khởi tạo rồi nên không chạy lại.
+- (6) `Integer` không phải hằng số lúc biên dịch, vì cần boxing lúc chạy. Đọc nó làm khởi tạo class.
+</details>
+
+### 2. Sửa lỗi
+
+Thời gian chờ phải là 30 giây nhưng lại là 0.
+
+```java title="StaticOrder.java"
+public class StaticOrder {
+    static class Config {
+        static final Config INSTANCE = new Config();
+        static int defaultTimeout = 30;
+
+        final int timeout;
+        private Config() { this.timeout = defaultTimeout; }
+    }
+
+    public static void main(String[] args) {
+        System.out.println("timeout = " + Config.INSTANCE.timeout + " (mong đợi 30)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Các field `static` được gán theo **thứ tự viết trong code**. Khi constructor chạy, `defaultTimeout` mới có giá trị mặc định là 0. Khai báo nó là `static final int` cũng sửa được lỗi, vì khi đó nó là hằng số lúc biên dịch.
+
+```java
+static int defaultTimeout = 30;              // phải đứng trước INSTANCE
+static final Config INSTANCE = new Config();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `load`: nạp plugin theo tên class đọc từ cấu hình, và báo lỗi dễ hiểu cho từng trường hợp sai. Class không hợp lệ **không được khởi tạo**.
+
+```java title="PluginLoader.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class PluginLoader {
+    static final List<String> initialized = new ArrayList<>();
+
+    interface Plugin { String run(String input); }
+    public static class Upper implements Plugin {
+        public Upper() { }
+        public String run(String input) { return input.toUpperCase(); }
+    }
+    public static class NotPlugin {
+        static { initialized.add("NotPlugin"); }
+    }
+    public static class NeedsArg implements Plugin {
+        public NeedsArg(int x) { }
+        public String run(String input) { return input; }
+    }
+
+    static Plugin load(String className) {
+        return null;    // TODO
+    }
+
+    static String error(String className) {
+        try {
+            load(className);
+            return "không lỗi";
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+    }
+
+    public static void main(String[] args) {
+        Plugin p = load("PluginLoader$Upper");
+        check("nạp và chạy", "JAVA", p == null ? null : p.run("java"));
+        check("sai tên", "Không tìm thấy class abc.Xyz", error("abc.Xyz"));
+        check("sai kiểu", "PluginLoader$NotPlugin không phải Plugin", error("PluginLoader$NotPlugin"));
+        check("class sai kiểu không được chạy khối static", List.of(), initialized);
+        check("thiếu constructor", "PluginLoader$NeedsArg cần constructor không tham số", error("PluginLoader$NeedsArg"));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `Class.forName(name, false, loader)` nạp mà không khởi tạo.
+- `Plugin.class.isAssignableFrom(c)` kiểm tra kiểu trước khi tạo object.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Kiểm tra trước khi khởi tạo là một biện pháp an toàn: khối `static` của class lạ có thể chạy bất kỳ code nào. JDK có sẵn `ServiceLoader` cho nhu cầu này, và JDBC dùng nó để tìm driver.
+
+```java
+try {
+    Class<?> c = Class.forName(className, false, PluginLoader.class.getClassLoader());
+    if (!Plugin.class.isAssignableFrom(c)) {
+        throw new IllegalArgumentException(className + " không phải Plugin");
+    }
+    return c.asSubclass(Plugin.class).getConstructor().newInstance();
+} catch (ClassNotFoundException e) {
+    throw new IllegalArgumentException("Không tìm thấy class " + className, e);
+} catch (NoSuchMethodException e) {
+    throw new IllegalArgumentException(className + " cần constructor không tham số", e);
+} catch (ReflectiveOperationException e) {
+    throw new IllegalArgumentException("Không tạo được " + className, e);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Class được nạp lười, khi dùng lần đầu, qua ba bước: loading (đọc bytecode), linking (verify, prepare, resolve), initialization (chạy khối static, đảm bảo một lần và thread-safe). Có ba class loader chính: Bootstrap, Platform, Application. Theo parent delegation, mỗi loader hỏi cha trước, để class lõi an toàn và duy nhất. Class được xác định bởi tên cộng loader, nên cùng tên mà khác loader vẫn ném `ClassCastException`. `Class.forName` nạp và khởi tạo class, `loadClass` chỉ nạp. Không giải phóng được loader cũ là nguyên nhân của rò rỉ Metaspace.

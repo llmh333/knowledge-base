@@ -207,6 +207,154 @@ Thay đệ quy bằng vòng lặp với một `Deque` tự quản. Dữ liệu c
 Đệ quy vô hạn sẽ dùng hết stack dù lớn đến đâu, chỉ muộn hơn. Ngoài ra `-Xss` áp dụng cho **mọi thread**, nên tăng nó làm mỗi thread đặt trước nhiều không gian hơn.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="RecursionPredict.java"
+public class RecursionPredict {
+    static int calls = 0;
+
+    static int f(int n) {
+        calls++;
+        System.out.print("vào" + n + " ");
+        int local = n * 10;
+        int result = n == 0 ? 0 : f(n - 1) + 1;
+        System.out.print("ra" + n + ":" + local + " ");
+        return result;
+    }
+
+    public static void main(String[] args) {
+        int r = f(2);
+        System.out.println();                  // (1)
+        System.out.println(r + " " + calls);   // (2)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+vào2 vào1 vào0 ra0:0 ra1:10 ra2:20 
+2 3
+```
+
+- (1) Phần trước lời gọi đệ quy chạy theo chiều đi xuống, phần sau chạy theo chiều ngược lại khi từng frame kết thúc. Frame vào sau ra trước.
+- Mỗi lần gọi có một biến `local` riêng trong frame của nó, nên khi quay về `f(2)` thì `local` vẫn là 20.
+- (2) `calls` là biến `static`, mọi frame dùng chung.
+</details>
+
+### 2. Sửa lỗi
+
+Hàm chạy đúng với số dương nhưng làm tràn stack với số âm. Sửa để báo lỗi rõ ràng.
+
+```java title="Factorial.java"
+public class Factorial {
+    static long factorial(int n) {
+        if (n == 0) return 1;
+        return n * factorial(n - 1);
+    }
+
+    public static void main(String[] args) {
+        System.out.println("5! = " + factorial(5));
+        try {
+            System.out.println(factorial(-1));
+        } catch (IllegalArgumentException e) {
+            System.out.println("Bị từ chối: " + e.getMessage());
+        } catch (StackOverflowError e) {
+            System.out.println("Tràn stack!");
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Với `n = -1`, giá trị đi xa dần khỏi 0 nên điều kiện dừng không bao giờ đúng. Tăng `-Xss` chỉ làm lỗi đến muộn hơn. Đổi điều kiện thành `n <= 0` thì hết tràn nhưng trả về kết quả sai cho số âm.
+
+```java
+if (n < 0) throw new IllegalArgumentException("n phải không âm: " + n);
+if (n == 0) return 1;
+```
+</details>
+
+### 3. Tự viết
+
+`sumRecursive` tràn stack với cây sâu một triệu nút. Viết `sum` duyệt cây bằng `ArrayDeque`, không đệ quy.
+
+```java title="DeepTree.java"
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+public class DeepTree {
+    static class Node {
+        final int value;
+        Node left, right;
+        Node(int value) { this.value = value; }
+    }
+
+    static long sumRecursive(Node n) {
+        return n == null ? 0 : n.value + sumRecursive(n.left) + sumRecursive(n.right);
+    }
+
+    static long sum(Node root) {
+        return 0;    // TODO
+    }
+
+    public static void main(String[] args) {
+        Node small = new Node(1);
+        small.left = new Node(2);
+        small.right = new Node(3);
+        small.left.right = new Node(4);
+        check("cây nhỏ giống bản đệ quy", sumRecursive(small), sum(small));
+        check("cây rỗng", 0L, sum(null));
+
+        Node deep = new Node(1), cur = deep;
+        for (int i = 1; i < 1_000_000; i++) {
+            cur.left = new Node(1);
+            cur = cur.left;
+        }
+        check("cây sâu một triệu nút", 1_000_000L, sum(deep));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `ArrayDeque` thay cho call stack: lấy một nút ra, cộng giá trị, rồi đưa các con vào.
+- `ArrayDeque` không nhận `null`, nên kiểm tra trước khi `push`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Danh sách việc cần làm giờ nằm trên **heap**, nơi có nhiều chỗ hơn stack rất nhiều.
+
+```java
+if (root == null) return 0;
+long total = 0;
+Deque<Node> todo = new ArrayDeque<>();
+todo.push(root);
+while (!todo.isEmpty()) {
+    Node n = todo.pop();
+    total += n.value;
+    if (n.left != null) todo.push(n.left);
+    if (n.right != null) todo.push(n.right);
+}
+return total;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Mỗi thread có một stack, mỗi lần gọi method đẩy lên một stack frame chứa biến cục bộ, tham số và operand stack, và bị lấy ra khi method kết thúc. Vì stack riêng của thread nên biến cục bộ thread-safe, nhưng object mà biến trỏ tới vẫn nằm trên heap. Tham số được sao chép vào frame mới, đó là lý do Java truyền tham trị. Gọi lồng quá sâu làm `StackOverflowError`, cách chữa là sửa điều kiện dừng hoặc chuyển sang vòng lặp, chứ không phải chỉ tăng `-Xss`.

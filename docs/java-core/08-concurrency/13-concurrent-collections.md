@@ -145,6 +145,201 @@ Hàm gọi API chạy trong khi giữ lock của bucket. Nếu API chậm, mọi
 Mỗi lần `add` phải copy toàn bộ mảng, O(n) thời gian và tạo ra một mảng mới. Danh sách lớn và ghi thường xuyên sẽ rất chậm và tạo nhiều rác cho GC.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="ChmPredict.java"
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.ConcurrentModificationException;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public class ChmPredict {
+    public static void main(String[] args) {
+        ConcurrentHashMap<String, Integer> m = new ConcurrentHashMap<>();
+        System.out.println(m.putIfAbsent("a", 1) + " " + m.putIfAbsent("a", 2) + " " + m.get("a")); // (1)
+        System.out.println(m.computeIfPresent("a", (k, v) -> null) + " " + m.containsKey("a"));     // (2)
+        m.put("b", 5);
+        System.out.println(m.replace("b", 4, 9) + " " + m.replace("b", 5, 9) + " " + m.remove("b", 5)); // (3)
+
+        List<Integer> cow = new CopyOnWriteArrayList<>(List.of(1, 2));
+        Iterator<Integer> it = cow.iterator();
+        cow.add(3);
+        int count = 0;
+        while (it.hasNext()) { it.next(); count++; }
+        System.out.println(count + " " + cow.size());                                               // (4)
+
+        List<Integer> sync = Collections.synchronizedList(new ArrayList<>(List.of(1, 2, 3)));
+        try {
+            for (Integer x : sync) sync.add(x);
+        } catch (ConcurrentModificationException e) {
+            System.out.println("synchronizedList vẫn bị CME");                                      // (5)
+        }
+        ConcurrentSkipListMap<Integer, String> sorted = new ConcurrentSkipListMap<>();
+        sorted.put(30, "c"); sorted.put(10, "a"); sorted.put(20, "b");
+        System.out.println(sorted.firstKey() + " " + sorted.headMap(30));                           // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+null 1 1
+null false
+false true false
+2 3
+synchronizedList vẫn bị CME
+10 {10=a, 20=b}
+```
+
+- (1) `putIfAbsent` trả về giá trị **đang có**, hoặc `null` nếu vừa thêm được.
+- (2) Hàm trả về `null` thì key bị xóa.
+- (3) `replace(key, cũ, mới)` chỉ thay khi giá trị hiện tại đúng bằng giá trị cũ, giống compare-and-set. `remove(key, giá trị)` cũng vậy.
+- (4) Iterator duyệt trên bản chụp lúc nó được tạo.
+- (5) `synchronizedList` khóa từng lời gọi, không khóa cả vòng lặp. Phải tự `synchronized (sync)` quanh vòng lặp.
+- (6) Muốn map thread-safe có sắp xếp thì dùng `ConcurrentSkipListMap`.
+</details>
+
+### 2. Sửa lỗi
+
+Một tên đăng nhập được hai người đăng ký thành công, dù đã dùng `ConcurrentHashMap`.
+
+```java title="RegisterBug.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class RegisterBug {
+    static final Map<String, String> users = new ConcurrentHashMap<>();
+
+    static boolean register(String username, String email) {
+        if (users.containsKey(username)) return false;
+        validateEmail(email);
+        users.put(username, email);
+        return true;
+    }
+
+    static void validateEmail(String email) {
+        try {
+            Thread.sleep(30);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        AtomicInteger success = new AtomicInteger();
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            String email = "user" + i + "@mail.com";
+            Thread t = new Thread(() -> { if (register("an", email)) success.incrementAndGet(); });
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+        System.out.println(success.get() == 1 ? "Đúng một người đăng ký được" : "Nhiều người cùng đăng ký được");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`containsKey` rồi `put` là hai lời gọi, và nhiều thread chen được vào giữa. `putIfAbsent` gộp cả hai và cho biết mình có phải người đầu tiên không.
+
+Khi chạy nhiều server, map trong bộ nhớ không đủ: cần ràng buộc `UNIQUE` trong database.
+
+```java
+validateEmail(email);
+return users.putIfAbsent(username, email) == null;
+```
+</details>
+
+### 3. Tự viết
+
+Viết `RateLimiter`: mỗi người dùng tối đa `limit` lượt trong mỗi cửa sổ `windowMs`. Thời gian được truyền vào để kiểm tra được.
+
+```java title="RateLimiterDemo.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class RateLimiterDemo {
+    static class RateLimiter {
+        private record Window(long start, int count) { }
+        private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+        private final int limit;
+        private final long windowMs;
+
+        RateLimiter(int limit, long windowMs) { this.limit = limit; this.windowMs = windowMs; }
+
+        boolean allow(String user, long now) {
+            return true;    // TODO
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        RateLimiter r = new RateLimiter(2, 1000);
+        check("lượt 1", true, r.allow("an", 0));
+        check("lượt 2", true, r.allow("an", 500));
+        check("lượt 3 bị chặn", false, r.allow("an", 999));
+        check("người khác không ảnh hưởng", true, r.allow("binh", 999));
+        check("cửa sổ mới", true, r.allow("an", 1000));
+
+        RateLimiter shared = new RateLimiter(100, 1000);
+        AtomicInteger allowed = new AtomicInteger();
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            Thread t = new Thread(() -> {
+                for (int k = 0; k < 1000; k++) if (shared.allow("an", 0)) allowed.incrementAndGet();
+            });
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+        check("8 thread cùng gọi, đúng 100 lượt", 100, allowed.get());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `compute` chạy nguyên tử cho từng key: nhận giá trị cũ, trả về giá trị mới.
+- Lưu cả thời điểm bắt đầu cửa sổ và số lượt trong một record.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Map giữ mãi dữ liệu của người dùng đã lâu không quay lại, nên bản thật cần dọn các cửa sổ cũ. Cửa sổ cố định cũng cho phép dồn lượt ở ranh giới hai cửa sổ.
+
+```java
+Window w = windows.compute(user, (k, old) ->
+        old == null || now - old.start() >= windowMs
+                ? new Window(now, 1)
+                : new Window(old.start(), old.count() + 1));
+return w.count() <= limit;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `Hashtable` và `synchronizedMap` khóa toàn bộ map nên chậm. `ConcurrentHashMap` ở Java 8+ đọc không khóa, ghi vào bucket rỗng bằng CAS, và chỉ khóa node đầu của bucket khi ghi vào bucket đã có dữ liệu. Phải dùng các thao tác nguyên tử như `putIfAbsent`, `computeIfAbsent`, `merge` thay cho check-then-act. Không cho phép `null` vì sẽ không phân biệt được "không có key" với "value là null". Iterator là weakly consistent. `CopyOnWriteArrayList` chỉ hợp khi đọc nhiều ghi rất ít.

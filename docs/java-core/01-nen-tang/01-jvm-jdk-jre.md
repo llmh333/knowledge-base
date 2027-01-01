@@ -128,6 +128,106 @@ Code vẫn biên dịch được, nhưng khi chạy (với các bản Java trư�
 JIT biên dịch những đoạn code chạy nhiều lần sang mã máy native, nên sau một thời gian chương trình chạy nhanh hơn hẳn. Lúc mới khởi động, phần lớn code vẫn đang được thông dịch và JIT chưa kịp tối ưu. Giai đoạn này gọi là "warm-up".
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Chạy bằng lệnh `java ArgsPredict.java An "Bình Minh" 3`. Ghi ra giấy từng dòng in ra, rồi mới chạy.
+
+```java title="ArgsPredict.java"
+public class ArgsPredict {
+    public static void main(String[] args) {
+        System.out.println(args.length);        // (1)
+        System.out.println(args[0]);            // (2)
+        System.out.println(args[1]);            // (3)
+        System.out.println(args[2] + 1);        // (4)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+3
+An
+Bình Minh
+31
+```
+
+- (1) Dấu ngoặc kép gom `Bình Minh` thành một tham số, nên chỉ có 3 tham số.
+- (2) `args[0]` là tham số đầu tiên, không phải tên chương trình như trong C.
+- (4) Mọi tham số đều là `String`. `"3" + 1` là nối chuỗi, không phải phép cộng. Muốn tính thì dùng `Integer.parseInt(args[2])`.
+</details>
+
+### 2. Sửa lỗi
+
+File này biên dịch không lỗi, nhưng khi chạy thì JVM từ chối. Đọc thông báo lỗi và sửa.
+
+```java title="Greeting.java"
+public class Greeting {
+    public static void main(String args) {
+        System.out.println("Xin chào Java");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+JVM tìm đúng chữ ký `main(String[])`. Method `main(String)` là một method hợp lệ nên trình biên dịch không báo gì, nhưng với JVM nó chỉ là một method bình thường trùng tên.
+
+```java
+public static void main(String[] args) {
+```
+</details>
+
+### 3. Tự viết
+
+Viết `buildGreeting`: không có tham số thì chào `bạn`, có tham số thì chào tất cả, ngăn cách bằng dấu phẩy.
+
+```java title="GreetingApp.java"
+public class GreetingApp {
+    static String buildGreeting(String[] args) {
+        return "";    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("không tham số", "Xin chào bạn!", buildGreeting(new String[0]));
+        check("một tên", "Xin chào An!", buildGreeting(new String[]{"An"}));
+        check("ba tên", "Xin chào An, Bình, Chi!", buildGreeting(new String[]{"An", "Bình", "Chi"}));
+        System.out.println(buildGreeting(args));    // thử chạy với tên của bạn
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Kiểm tra `args.length == 0` trước khi đọc `args[0]`.
+- Lấy tên đầu tiên, rồi lặp từ phần tử thứ hai để thêm `", "` vào trước mỗi tên.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Cách ngắn hơn là `String.join(", ", args)`.
+
+```java
+if (args.length == 0) return "Xin chào bạn!";
+String names = args[0];
+for (int i = 1; i < args.length; i++) {
+    names += ", " + args[i];
+}
+return "Xin chào " + names + "!";
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `javac` biên dịch mã nguồn thành bytecode. JVM nạp bytecode, thông dịch và dùng JIT biên dịch phần code chạy nhiều sang mã máy. Bytecode giống nhau trên mọi nền tảng, chỉ JVM là khác, nên Java "viết một lần, chạy mọi nơi". JVM nằm trong JRE (thêm thư viện chuẩn), JRE nằm trong JDK (thêm công cụ phát triển như `javac`).

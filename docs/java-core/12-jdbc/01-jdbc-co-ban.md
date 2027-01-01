@@ -166,6 +166,215 @@ Ném `SQLException`, vì con trỏ đang ở trước dòng đầu tiên, chưa 
 Không. Connection bạn nhận được là một object bọc bên ngoài kết nối thật (một proxy). `close()` chỉ trả kết nối thật về pool để request khác dùng lại. Pool tự quyết định khi nào đóng kết nối thật, ví dụ khi quá `max-lifetime`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Các bài trong phần này chạy kèm file JAR của H2, giống demo ở trên: `java -cp h2-2.4.240.jar TenFile.java`.
+
+```java title="JdbcPredict.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class JdbcPredict {
+    public static void main(String[] args) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:a"); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE item (id INT PRIMARY KEY, price INT)");
+            System.out.println(st.executeUpdate("INSERT INTO item VALUES (1, 10), (2, NULL), (3, 20)"));   // (1)
+            System.out.println(st.executeUpdate("UPDATE item SET price = 0 WHERE id = 99"));               // (2)
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*), COUNT(price), SUM(price) FROM item")) {
+                rs.next();
+                System.out.println(rs.getInt(1) + " " + rs.getInt(2) + " " + rs.getInt(3));                // (3)
+            }
+            try (ResultSet rs = st.executeQuery("SELECT SUM(price) FROM item WHERE id > 50")) {
+                System.out.println(rs.next() + " " + rs.getInt(1) + " " + rs.wasNull());                   // (4)
+            }
+            try (ResultSet rs = st.executeQuery("SELECT id FROM item WHERE id > 50")) {
+                System.out.println(rs.next());                                                             // (5)
+            }
+            try (ResultSet rs = st.executeQuery("SELECT id FROM item")) {
+                rs.getInt(1);
+            } catch (SQLException e) {
+                System.out.println("chưa gọi next()");                                                     // (6)
+            }
+        }
+        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:a"); Statement st = c.createStatement()) {
+            st.executeQuery("SELECT * FROM item");
+        } catch (SQLException e) {
+            System.out.println("bảng không còn");                                                          // (7)
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+3
+0
+3 2 30
+true 0 true
+false
+chưa gọi next()
+bảng không còn
+```
+
+- (2) Không có dòng nào khớp thì trả về 0, **không** ném lỗi. Nên kiểm tra số này khi cập nhật theo id.
+- (3) `COUNT(*)` đếm dòng, `COUNT(price)` bỏ qua `NULL`.
+- (4) Hàm gộp luôn trả về đúng một dòng. Tổng của không dòng nào là `NULL`, và `getInt` biến nó thành 0.
+- (5) Truy vấn thường thì không có dòng nào.
+- (7) Database H2 trong bộ nhớ biến mất khi kết nối cuối cùng đóng lại.
+</details>
+
+### 2. Sửa lỗi
+
+Lấy từng khách hàng rồi đếm đơn của họ. Chương trình lỗi sau khách đầu tiên.
+
+```java title="SharedStatement.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class SharedStatement {
+    public static void main(String[] args) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:b"); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE customer (id INT, name VARCHAR(20))");
+            st.execute("CREATE TABLE orders (customer_id INT)");
+            st.execute("INSERT INTO customer VALUES (1, 'An'), (2, 'Bình')");
+            st.execute("INSERT INTO orders VALUES (1), (1), (2)");
+            ResultSet customers = st.executeQuery("SELECT id, name FROM customer ORDER BY id");
+            while (customers.next()) {
+                String name = customers.getString("name");
+                ResultSet count = st.executeQuery(
+                        "SELECT COUNT(*) FROM orders WHERE customer_id = " + customers.getInt("id"));
+                count.next();
+                System.out.println(name + ": " + count.getInt(1) + " đơn");
+            }
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Mỗi `Statement` chỉ có một `ResultSet` đang mở. Chạy truy vấn mới trên cùng `Statement` sẽ tự đóng `ResultSet` trước.
+
+Dùng hai `Statement` là hết lỗi, nhưng vẫn phải chạy một câu SQL cho mỗi khách. Gộp bằng `JOIN` chỉ cần một câu. Đây là vấn đề **N+1 query**, bạn sẽ gặp lại khi học JPA.
+
+```java
+String sql = """
+        SELECT c.name, COUNT(o.customer_id) AS total
+        FROM customer c LEFT JOIN orders o ON o.customer_id = c.id
+        GROUP BY c.id, c.name ORDER BY c.id""";
+try (ResultSet rs = st.executeQuery(sql)) {
+    while (rs.next()) System.out.println(rs.getString("name") + ": " + rs.getInt("total") + " đơn");
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết hai hàm dùng chung: `queryList` chuyển từng dòng thành object, `queryOne` trả về `Optional`. Tài nguyên phải được đóng.
+
+```java title="MiniJdbcTemplate.java"
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class MiniJdbcTemplate {
+    @FunctionalInterface
+    interface RowMapper<T> { T map(ResultSet rs) throws SQLException; }
+
+    record Product(long id, String name, Integer stock) { }
+
+    static final RowMapper<Product> PRODUCT = rs ->
+            new Product(0, "", 0);    // TODO: stock có thể là NULL
+
+    static <T> List<T> queryList(Connection c, String sql, RowMapper<T> mapper) throws SQLException {
+        return List.of();    // TODO
+    }
+
+    /** Không có dòng nào thì rỗng, nhiều hơn một dòng thì ném IllegalStateException. */
+    static <T> Optional<T> queryOne(Connection c, String sql, RowMapper<T> mapper) throws SQLException {
+        return Optional.empty();    // TODO
+    }
+
+    static String tooMany(Connection c) throws SQLException {
+        try {
+            queryOne(c, "SELECT * FROM product", PRODUCT);
+            return "không lỗi";
+        } catch (IllegalStateException e) {
+            return "nhiều dòng";
+        }
+    }
+
+    public static void main(String[] args) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:c"); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE product (id BIGINT PRIMARY KEY, name VARCHAR(50), stock INT)");
+            st.execute("INSERT INTO product VALUES (1, 'Bút', 0), (2, 'Vở', NULL)");
+            check("danh sách, phân biệt 0 và NULL",
+                    List.of(new Product(1, "Bút", 0), new Product(2, "Vở", null)),
+                    queryList(c, "SELECT * FROM product ORDER BY id", PRODUCT));
+            check("một dòng", Optional.of(new Product(1, "Bút", 0)),
+                    queryOne(c, "SELECT * FROM product WHERE id = 1", PRODUCT));
+            check("không có", Optional.empty(), queryOne(c, "SELECT * FROM product WHERE id = 9", PRODUCT));
+            check("nhiều dòng", "nhiều dòng", tooMany(c));
+            check("mapper đơn giản", List.of("BÚT", "VỞ"),
+                    queryList(c, "SELECT name FROM product ORDER BY id", rs -> rs.getString(1).toUpperCase()));
+        }
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `rs.getObject("stock", Integer.class)` trả về `null` khi giá trị là `NULL`.
+- `queryOne` có thể gọi lại `queryList`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đây là ý tưởng của `JdbcTemplate` trong Spring: phần mở, đóng, lặp viết một lần, bạn chỉ viết câu SQL và cách chuyển một dòng. Các câu SQL ở đây là chuỗi cố định. Khi có tham số thì cần `PreparedStatement`, ở bài sau.
+
+```java
+new Product(rs.getLong("id"), rs.getString("name"), rs.getObject("stock", Integer.class));
+
+static <T> List<T> queryList(Connection c, String sql, RowMapper<T> mapper) throws SQLException {
+    try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+        List<T> result = new ArrayList<>();
+        while (rs.next()) result.add(mapper.map(rs));
+        return result;
+    }
+}
+
+/** Không có dòng nào thì rỗng, nhiều hơn một dòng thì ném IllegalStateException. */
+static <T> Optional<T> queryOne(Connection c, String sql, RowMapper<T> mapper) throws SQLException {
+    List<T> rows = queryList(c, sql, mapper);
+    if (rows.size() > 1) throw new IllegalStateException("Có " + rows.size() + " dòng, mong đợi 1");
+    return rows.stream().findFirst();
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > JDBC là bộ interface chuẩn (`Connection`, `Statement`, `ResultSet`), và mỗi database cung cấp driver cài đặt chúng. `executeQuery` cho `SELECT` và trả về `ResultSet`, `executeUpdate` cho thao tác ghi và trả về số dòng bị ảnh hưởng. `ResultSet` bắt đầu trước dòng đầu tiên, cột đánh số từ 1, và `getInt` trả về 0 khi giá trị là NULL nên phải kiểm tra `wasNull()`. Luôn đóng tài nguyên bằng try-with-resources. Mở kết nối tốn kém nên dùng connection pool (HikariCP). JPA và `JdbcTemplate` đều chạy trên JDBC.

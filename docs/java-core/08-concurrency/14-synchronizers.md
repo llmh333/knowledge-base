@@ -150,6 +150,202 @@ Số đếm không bao giờ về 0, nên thread đang `await()` không có time
 Giấy phép bị mất vĩnh viễn. Mỗi lần quên, semaphore còn ít giấy phép hơn, cho tới khi hết hẳn và mọi thread gọi `acquire()` đều chờ mãi. Luôn `release()` trong `finally`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="SyncPredict.java"
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+public class SyncPredict {
+    public static void main(String[] args) throws Exception {
+        CountDownLatch latch = new CountDownLatch(2);
+        latch.countDown();
+        System.out.println(latch.await(50, TimeUnit.MILLISECONDS) + " " + latch.getCount());  // (1)
+        latch.countDown();
+        latch.countDown();
+        latch.await();
+        System.out.println(latch.getCount());                                                 // (2)
+
+        Semaphore s = new Semaphore(1);
+        s.release();
+        System.out.println(s.tryAcquire(2) + " " + s.tryAcquire());                           // (3)
+
+        CyclicBarrier b = new CyclicBarrier(2);
+        try {
+            b.await(50, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            System.out.println("hết giờ, barrier hỏng: " + b.isBroken());                     // (4)
+        }
+        try {
+            b.await();
+        } catch (BrokenBarrierException e) {
+            System.out.println("không dùng tiếp được");                                       // (5)
+        }
+        b.reset();
+        System.out.println(b.isBroken());                                                     // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+false 1
+0
+true false
+hết giờ, barrier hỏng: true
+không dùng tiếp được
+false
+```
+
+- (1) Hết thời gian chờ thì `await` trả về `false`, không ném exception. Quên kiểm tra kết quả này là lỗi hay gặp.
+- (2) Đếm không xuống dưới 0. Latch đã mở thì `await` luôn qua ngay.
+- (3) `Semaphore` không kiểm tra ai đã lấy giấy phép. `release()` thừa làm số giấy phép **tăng lên** 2.
+- (4), (5) Một thread bỏ cuộc thì barrier hỏng cho tất cả, để các thread khác không chờ mãi. (6) `reset()` để dùng lại.
+</details>
+
+### 2. Sửa lỗi
+
+Một việc bị lỗi làm `main` chờ tới hết thời gian.
+
+```java title="LatchLeak.java"
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class LatchLeak {
+    static void load(int part) {
+        if (part == 2) throw new IllegalStateException("file hỏng");
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(3);
+        try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
+            for (int i = 1; i <= 3; i++) {
+                int part = i;
+                pool.submit(() -> {
+                    load(part);
+                    done.countDown();
+                });
+            }
+            boolean finished = done.await(1, TimeUnit.SECONDS);
+            System.out.println(finished ? "Mọi việc đã kết thúc" : "Hết giờ, còn thiếu " + done.getCount());
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Exception làm thread bỏ qua `countDown()`. Đặt nó trong `finally` để đếm cả việc thành công lẫn thất bại.
+
+Latch chỉ cho biết việc đã **kết thúc**, không cho biết có thành công không. Cần biết kết quả thì dùng `Future`.
+
+```java
+try {
+    load(part);
+} finally {
+    done.countDown();
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `burst`: chạy `n` việc, **tất cả bắt đầu cùng lúc**, nhưng không quá `limit` việc ở trong phần chính cùng một thời điểm. Trả về sau khi mọi việc đã xong.
+
+```java title="BurstDemo.java"
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class BurstDemo {
+    static void burst(int n, int limit, Runnable job) throws InterruptedException {
+        for (int i = 0; i < n; i++) new Thread(job).start();    // TODO: chưa giới hạn, chưa chờ
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        AtomicInteger running = new AtomicInteger(), max = new AtomicInteger(), finished = new AtomicInteger();
+        burst(12, 3, () -> {
+            max.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            running.decrementAndGet();
+            finished.incrementAndGet();
+        });
+        check("mọi việc đã xong khi burst trả về", 12, finished.get());
+        check("tối đa 3 việc cùng lúc", 3, max.get());
+
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { });    // không in lỗi cố ý bên dưới
+        AtomicInteger tried = new AtomicInteger();
+        burst(5, 1, () -> {
+            tried.incrementAndGet();
+            throw new IllegalStateException("lỗi cố ý");
+        });
+        check("việc lỗi vẫn trả giấy phép, không bị treo", 5, tried.get());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Một latch đếm 1 làm cổng xuất phát, một latch đếm `n` để chờ kết thúc, một `Semaphore` để giới hạn.
+- `release()` và `countDown()` đều nằm trong `finally`, nhưng ở hai khối khác nhau.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Chỉ `release()` khi đã `acquire()` thành công. Nếu gộp cả hai vào một `finally` chung, thread bị ngắt lúc đang chờ sẽ trả một giấy phép nó chưa từng có.
+
+Cổng xuất phát chung rất hữu ích khi viết test để tìm race condition.
+
+```java
+CountDownLatch start = new CountDownLatch(1);
+CountDownLatch done = new CountDownLatch(n);
+Semaphore permits = new Semaphore(limit);
+for (int i = 0; i < n; i++) {
+    new Thread(() -> {
+        try {
+            start.await();
+            permits.acquire();
+            try {
+                job.run();
+            } finally {
+                permits.release();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            done.countDown();
+        }
+    }).start();
+}
+start.countDown();          // mở cổng cho tất cả
+done.await();
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `CountDownLatch` cho một thread chờ cho tới khi các thread khác `countDown()` đủ số lần, và chỉ dùng được một lần. `CyclicBarrier` cho N thread chờ lẫn nhau tại một điểm, có thể kèm hành động khi đủ người, và dùng lại được. `Semaphore` có N giấy phép để giới hạn số thread truy cập tài nguyên cùng lúc, không có khái niệm chủ sở hữu như lock. Luôn đặt `countDown()` và `release()` trong `finally`, và dùng `await` có timeout.

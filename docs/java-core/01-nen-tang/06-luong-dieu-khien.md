@@ -175,6 +175,143 @@ Không. Phạm vi của `i` chỉ nằm trong vòng lặp. Muốn dùng sau vòn
 Nếu phần tử bị xóa nằm ở vị trí **áp chót**, sau khi xóa `hasNext()` trả về `false` (vì con trỏ đã bằng kích thước mới), vòng lặp dừng luôn mà không gọi `next()`, nên không có lỗi. Code vẫn sai, chỉ là lỗi bị che đi.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="FlowPredict.java"
+public class FlowPredict {
+    public static void main(String[] args) {
+        int level = 2;
+        switch (level) {
+            case 1: System.out.print("một ");
+            case 2: System.out.print("hai ");
+            case 3: System.out.print("ba ");
+                break;
+            default: System.out.print("khác ");
+        }
+        System.out.println();                            // (1)
+
+        outer:
+        for (int i = 1; i <= 3; i++) {
+            for (int j = 1; j <= 3; j++) {
+                if (j == 2) continue outer;
+                if (i == 3) break outer;
+                System.out.print(i + "" + j + " ");
+            }
+        }
+        System.out.println();                            // (2)
+
+        int n = 0;
+        do { n++; } while (n > 5);
+        System.out.println(n);                           // (3)
+
+        Object o = "xin chào";
+        if (o instanceof String s && s.length() > 3) System.out.println(s.length()); // (4)
+
+        boolean flag = true;
+        System.out.println(flag ? 1 : 2.0);              // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+hai ba 
+11 21 
+1
+8
+1.0
+```
+
+- (1) Khớp `case 2` rồi chạy tiếp xuống `case 3` vì không có `break`.
+- (2) `continue outer` bỏ phần còn lại của vòng trong và sang `i` kế tiếp. Khi `i = 3`, `break outer` thoát hẳn.
+- (3) `do-while` luôn chạy thân ít nhất một lần, rồi mới kiểm tra điều kiện.
+- (4) Chuỗi có 8 ký tự, tính cả dấu cách.
+- (5) Hai vế là `int` và `double` nên cả biểu thức có kiểu `double`.
+</details>
+
+### 2. Sửa lỗi
+
+Xóa mọi số âm khỏi danh sách, nhưng vẫn còn sót. Tìm lý do và sửa, vẫn dùng vòng lặp theo chỉ số.
+
+```java title="RemoveNegatives.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class RemoveNegatives {
+    public static void main(String[] args) {
+        List<Integer> nums = new ArrayList<>(List.of(3, -1, -2, 5, -4, -6));
+        for (int i = 0; i < nums.size(); i++) {
+            if (nums.get(i) < 0) nums.remove(i);
+        }
+        System.out.println(nums + " (mong đợi [3, 5])");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Khi xóa phần tử `i`, các phần tử phía sau dồn lên một vị trí, rồi `i++` nhảy qua phần tử vừa dồn vào. Hai số âm đứng cạnh nhau thì số thứ hai bị bỏ sót. Duyệt từ cuối về đầu thì phần bị dồn là phần đã xét rồi. Trong code thật, `nums.removeIf(n -> n < 0)` gọn và nhanh hơn.
+
+```java
+for (int i = nums.size() - 1; i >= 0; i--) {
+```
+</details>
+
+### 3. Tự viết
+
+Tính giá vé xem phim bằng **switch expression**. Giá gốc: thứ bảy và chủ nhật 120.000, các ngày khác 90.000. Trẻ dưới 13 tuổi và người từ 60 tuổi được giảm một nửa.
+
+```java title="TicketPrice.java"
+public class TicketPrice {
+    enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
+
+    static int price(Day day, int age) {
+        return 0;    // TODO
+    }
+
+    public static void main(String[] args) {
+        check("người lớn, ngày thường", 90_000, price(Day.MON, 30));
+        check("người lớn, cuối tuần", 120_000, price(Day.SUN, 30));
+        check("trẻ em, cuối tuần", 60_000, price(Day.SAT, 12));
+        check("13 tuổi không được giảm", 90_000, price(Day.FRI, 13));
+        check("60 tuổi được giảm", 45_000, price(Day.TUE, 60));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `case SAT, SUN -> ...` gom được nhiều giá trị.
+- Liệt kê đủ 7 ngày thì không cần `default`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Không viết `default` là có chủ đích. Nếu sau này enum có thêm giá trị mới, trình biên dịch sẽ báo lỗi ngay tại đây.
+
+```java
+int base = switch (day) {
+    case SAT, SUN -> 120_000;
+    case MON, TUE, WED, THU, FRI -> 90_000;
+};
+return age < 13 || age >= 60 ? base / 2 : base;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Switch truyền thống dễ lỗi fall-through khi quên `break`. Switch expression dùng `->` thì trả về giá trị, không fall-through và bắt phải xử lý đủ trường hợp. Từ Java 21 switch còn hỗ trợ pattern matching theo kiểu. `instanceof` có pattern matching để kiểm tra và ép kiểu trong một bước. Không được sửa collection trong for-each: dùng `Iterator.remove()` hoặc `removeIf`.

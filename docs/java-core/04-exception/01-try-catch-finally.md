@@ -192,6 +192,184 @@ Exception từ `finally`. Exception ném ra trong `catch` bị mất hoàn toàn
 Vì exception trong thân `try` thường mới là **nguyên nhân gốc**, còn lỗi lúc đóng thường là hệ quả của lỗi đó. Giữ exception gốc làm exception chính giúp debug đúng hướng, mà vẫn không làm mất thông tin về lỗi lúc đóng.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="NestedPredict.java"
+public class NestedPredict {
+    static void step(int n) {
+        try {
+            System.out.print("A");
+            if (n == 1) throw new IllegalStateException("một");
+            if (n == 2) throw new IllegalArgumentException("hai");
+            System.out.print("B");
+        } catch (IllegalStateException e) {
+            System.out.print("C");
+            throw new RuntimeException("từ catch", e);
+        } finally {
+            System.out.print("D");
+        }
+        System.out.print("E");
+    }
+
+    public static void main(String[] args) {
+        for (int i = 0; i < 3; i++) {
+            try {
+                step(i);
+                System.out.println(" ok");
+            } catch (RuntimeException e) {
+                System.out.println(" " + e.getMessage());
+            }
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+ABDE ok
+ACD từ catch
+AD hai
+```
+
+- `n = 0`: không lỗi, chạy hết `try`, `finally`, rồi phần sau.
+- `n = 1`: vào `catch`, `catch` ném exception mới. `D` in ra **trước** khi exception đó ra khỏi method, còn `E` không chạy.
+- `n = 2`: không `catch` nào khớp, nhưng `finally` vẫn chạy.
+</details>
+
+### 2. Sửa lỗi
+
+Khi tạo `output` bị lỗi, `input` không bao giờ được đóng. Sửa bằng try-with-resources.
+
+```java title="ResourceLeak.java"
+public class ResourceLeak {
+    static class Resource implements AutoCloseable {
+        final String name;
+        Resource(String name, boolean fail) {
+            if (fail) throw new IllegalStateException("Không mở được " + name);
+            this.name = name;
+            System.out.println("Mở " + name);
+        }
+        @Override public void close() { System.out.println("Đóng " + name); }
+    }
+
+    static void copy() {
+        Resource input = new Resource("input", false);
+        Resource output = new Resource("output", true);
+        try {
+            System.out.println("Đang chép");
+        } finally {
+            output.close();
+            input.close();
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            copy();
+        } catch (IllegalStateException e) {
+            System.out.println("Lỗi: " + e.getMessage());
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Exception xảy ra **trước khi vào `try`**, nên `finally` không được tính tới. Ngay cả khi mở được cả hai, nếu `output.close()` ném lỗi thì `input.close()` cũng bị bỏ qua. Try-with-resources đóng mọi resource đã mở thành công, trong cả hai trường hợp.
+
+```java
+try (Resource input = new Resource("input", false);
+     Resource output = new Resource("output", true)) {
+    System.out.println("Đang chép");
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `Stopwatch` dùng được trong try-with-resources: khi đóng thì ghi lại tên và thời gian đã trôi qua. Đóng hai lần chỉ ghi một lần.
+
+```java title="StopwatchDemo.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.LongSupplier;
+
+public class StopwatchDemo {
+    static final List<String> log = new ArrayList<>();
+
+    static class Stopwatch implements AutoCloseable {
+        Stopwatch(String name, LongSupplier clock) { }    // TODO
+        @Override public void close() { }                 // TODO: log.add("tên: 30 ms")
+    }
+
+    public static void main(String[] args) {
+        long[] now = {1000};
+        try (Stopwatch s = new Stopwatch("đọc file", () -> now[0])) {
+            now[0] += 30;
+        }
+        check("ghi thời gian", List.of("đọc file: 30 ms"), log);
+
+        log.clear();
+        try (Stopwatch s = new Stopwatch("lỗi", () -> now[0])) {
+            now[0] += 5;
+            throw new IllegalStateException("hỏng");
+        } catch (IllegalStateException e) {
+            log.add("bắt được");
+        }
+        check("vẫn ghi khi có lỗi, trước khi vào catch", List.of("lỗi: 5 ms", "bắt được"), log);
+
+        log.clear();
+        Stopwatch twice = new Stopwatch("hai lần", () -> now[0]);
+        twice.close();
+        twice.close();
+        check("đóng hai lần chỉ ghi một lần", 1, log.size());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Lấy giờ bắt đầu trong constructor, lấy giờ kết thúc trong `close()`.
+- Khai báo `close()` không có `throws`, để bên gọi không phải bắt `Exception`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Resource được đóng **trước** khi vào `catch`. Việc đóng nhiều lần không gây lỗi là điều tài liệu của `AutoCloseable` khuyến nghị.
+
+```java
+private final String name;
+private final LongSupplier clock;
+private final long start;
+private boolean closed = false;
+
+Stopwatch(String name, LongSupplier clock) {
+    this.name = name;
+    this.clock = clock;
+    this.start = clock.getAsLong();
+}
+@Override public void close() {
+    if (closed) return;
+    closed = true;
+    log.add(name + ": " + (clock.getAsLong() - start) + " ms");
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Exception lan ngược lên call stack cho tới khi gặp `catch` phù hợp. Các `catch` được thử từ trên xuống, nên exception cụ thể phải đặt trước. `finally` luôn chạy trừ khi gọi `System.exit` hoặc JVM dừng đột ngột. Không được `return` hay ném exception trong `finally`, vì nó sẽ che mất kết quả và exception gốc. Mọi thứ cài đặt `AutoCloseable` nên mở bằng try-with-resources: tài nguyên được đóng theo thứ tự ngược, và exception lúc đóng được giữ lại dưới dạng suppressed.

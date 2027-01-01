@@ -158,6 +158,182 @@ Bên gọi buộc phải bắt `Exception`, tức là bắt luôn mọi `Runtime
 Không được nuốt nó. Hoặc để nó lan lên, hoặc khôi phục cờ ngắt bằng `Thread.currentThread().interrupt()` trước khi xử lý tiếp, để code ở tầng trên biết thread đã bị yêu cầu dừng. Chi tiết ở phần Concurrency.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Với mỗi trường hợp, nhánh nào chạy?
+
+```java title="CatchPredict.java"
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+public class CatchPredict {
+    static void fail(int n) throws IOException {
+        switch (n) {
+            case 1 -> throw new FileNotFoundException();
+            case 2 -> throw new IOException();
+            case 3 -> Integer.parseInt("12a");
+            case 4 -> { Object o = "x"; Integer i = (Integer) o; }
+            case 5 -> throw new StackOverflowError();
+            default -> { }
+        }
+    }
+
+    public static void main(String[] args) {
+        for (int n = 1; n <= 6; n++) {
+            try {
+                fail(n);
+                System.out.println(n + " không lỗi");
+            } catch (FileNotFoundException e) {
+                System.out.println(n + " FileNotFound");
+            } catch (IOException | IllegalArgumentException e) {
+                System.out.println(n + " IO hoặc IllegalArgument");
+            } catch (RuntimeException e) {
+                System.out.println(n + " Runtime");
+            } catch (Throwable t) {
+                System.out.println(n + " Throwable");
+            }
+        }
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+1 FileNotFound
+2 IO hoặc IllegalArgument
+3 IO hoặc IllegalArgument
+4 Runtime
+5 Throwable
+6 không lỗi
+```
+
+- Các nhánh `catch` được thử từ trên xuống, nhánh khớp đầu tiên thắng.
+- (3) `NumberFormatException` là con của `IllegalArgumentException`.
+- (4) `ClassCastException` là `RuntimeException`, không phải con của `IllegalArgumentException`.
+- (5) `StackOverflowError` là `Error`, chỉ `Throwable` bắt được.
+
+Đưa nhánh `IOException` lên trước `FileNotFoundException` thì lỗi biên dịch, vì nhánh sau không bao giờ tới được.
+</details>
+
+### 2. Sửa lỗi
+
+Chương trình báo "không tìm thấy khách" cho **mọi** khách, kể cả khách có thật. Lỗi thật đang bị giấu. Tìm và sửa cả hai vấn đề.
+
+```java title="SwallowedBug.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class SwallowedBug {
+    static class NotFoundException extends Exception {
+        NotFoundException(String m) { super(m); }
+    }
+
+    static Map<Integer, String> names = new HashMap<>(Map.of(1, "An"));
+    static Map<Integer, Integer> points;
+
+    static String find(int id) throws NotFoundException {
+        String name = names.get(id);
+        if (name == null) throw new NotFoundException("Không có khách " + id);
+        return name + " - " + points.getOrDefault(id, 0) + " điểm";
+    }
+
+    static String lookup(int id) {
+        try {
+            return find(id);
+        } catch (Exception e) {
+            return "không tìm thấy khách";
+        }
+    }
+
+    public static void main(String[] args) {
+        System.out.println(lookup(1) + " (mong đợi An - 0 điểm)");
+        System.out.println(lookup(2) + " (mong đợi không tìm thấy khách)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`catch (Exception e)` bắt luôn `NullPointerException` do `points` chưa khởi tạo, rồi biến lỗi lập trình thành một câu trả lời trông hợp lệ. Chỉ bắt đúng loại mình biết cách xử lý. Khi đó lỗi thật lộ ra ngay lần chạy đầu, và sửa được `points`.
+
+```java
+static Map<Integer, Integer> points = new HashMap<>();
+
+} catch (NotFoundException e) {
+```
+</details>
+
+### 3. Tự viết
+
+Viết `intSetting` đọc số nguyên từ cấu hình. Thiếu khóa thì dùng giá trị mặc định. Giá trị không phải số hoặc nằm ngoài khoảng thì ném `ConfigException` có tên khóa và giá trị sai.
+
+```java title="ConfigReader.java"
+import java.util.Map;
+
+public class ConfigReader {
+    static class ConfigException extends RuntimeException {
+        ConfigException(String message, Throwable cause) { super(message, cause); }
+    }
+
+    static int intSetting(Map<String, String> config, String key, int defaultValue, int min, int max) {
+        return defaultValue;    // TODO
+    }
+
+    static String error(Map<String, String> config) {
+        try {
+            return "giá trị " + intSetting(config, "port", 8080, 1, 65535);
+        } catch (ConfigException e) {
+            return e.getMessage() + (e.getCause() == null ? "" : " [có cause]");
+        }
+    }
+
+    public static void main(String[] args) {
+        check("thiếu khóa dùng mặc định", "giá trị 8080", error(Map.of()));
+        check("đọc đúng, bỏ khoảng trắng", "giá trị 9000", error(Map.of("port", " 9000 ")));
+        check("không phải số", "port=abc: không phải số nguyên [có cause]", error(Map.of("port", "abc")));
+        check("ngoài khoảng", "port=70000: phải từ 1 tới 65535", error(Map.of("port", "70000")));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Chỉ bọc `parseInt` trong `try`, không bọc cả method.
+- Truyền `NumberFormatException` gốc vào làm `cause`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`ConfigException` là unchecked vì cấu hình sai thì không có cách phục hồi: chương trình nên dừng ngay khi khởi động, với thông báo đủ để sửa.
+
+```java
+String raw = config.get(key);
+if (raw == null) return defaultValue;
+int value;
+try {
+    value = Integer.parseInt(raw.strip());
+} catch (NumberFormatException e) {
+    throw new ConfigException(key + "=" + raw + ": không phải số nguyên", e);
+}
+if (value < min || value > max) {
+    throw new ConfigException(key + "=" + raw + ": phải từ " + min + " tới " + max, null);
+}
+return value;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Mọi exception kế thừa `Throwable`, chia thành `Error` (lỗi nghiêm trọng của JVM, không bắt) và `Exception`. Checked exception (kế thừa `Exception` nhưng không phải `RuntimeException`) bị trình biên dịch bắt phải xử lý. Unchecked (`RuntimeException`) thì không, và thường là lỗi lập trình. Xu hướng hiện nay, đặc biệt với Spring, là dùng unchecked exception và xử lý tập trung. Cẩn thận: `@Transactional` mặc định chỉ rollback với unchecked exception.

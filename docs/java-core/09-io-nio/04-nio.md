@@ -155,6 +155,176 @@ Lý do chính để dùng NIO non-blocking là platform thread quá đắt, nên
 Không. Với ít kết nối hoặc đọc file tuần tự, IO truyền thống đơn giản hơn và có tốc độ tương đương. NIO có lợi khi có **rất nhiều kết nối đồng thời** mà phần lớn thời gian rảnh, hoặc khi cần các tính năng như zero-copy (`transferTo`) hay ánh xạ file vào bộ nhớ.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="FlipPredict.java"
+import java.nio.BufferUnderflowException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+public class FlipPredict {
+    public static void main(String[] args) {
+        ByteBuffer b = ByteBuffer.allocate(10);
+        b.putInt(1).put((byte) 7);
+        System.out.println(b.position() + " " + b.remaining());              // (1)
+        b.flip();
+        System.out.println(b.remaining() + " " + b.getInt() + " " + b.get()); // (2)
+        try {
+            b.get();
+        } catch (BufferUnderflowException e) {
+            System.out.println("hết dữ liệu");                                // (3)
+        }
+        b.rewind();
+        System.out.println(b.get() + " " + b.get(3) + " " + b.position());   // (4)
+        b.clear();
+        System.out.println(b.remaining() + " " + b.get(4));                  // (5)
+        ByteBuffer little = ByteBuffer.wrap(new byte[]{1, 0, 0, 0}).order(ByteOrder.LITTLE_ENDIAN);
+        System.out.println(little.getInt() + " " + little.order(ByteOrder.BIG_ENDIAN).getInt(0)); // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+5 5
+5 1 7
+hết dữ liệu
+0 1 1
+10 7
+1 16777216
+```
+
+- (1) `int` chiếm 4 byte, cộng 1 byte là 5. Khi đang ghi, `remaining` là chỗ **còn trống**.
+- (2) Sau `flip()`, `remaining` là số byte **đọc được**.
+- (4) `rewind()` đưa vị trí về 0 mà giữ nguyên limit. Byte đầu của số 1 là 0, byte thứ tư là 1. `get(3)` theo chỉ số thì không làm dịch vị trí.
+- (5) `clear()` **không xóa dữ liệu**, chỉ đặt lại vị trí. Byte 7 vẫn còn đó.
+- (6) Cùng 4 byte, đọc theo thứ tự khác thì ra số khác. Java mặc định là big-endian.
+</details>
+
+### 2. Sửa lỗi
+
+Vòng lặp chép dữ liệu không bao giờ kết thúc. Bộ đếm `loops` chỉ để chương trình tự dừng.
+
+```java title="CopyLoop.java"
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
+
+public class CopyLoop {
+    public static void main(String[] args) throws IOException {
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        ReadableByteChannel in = Channels.newChannel(new ByteArrayInputStream("xin chao nio".getBytes()));
+        WritableByteChannel out = Channels.newChannel(result);
+        ByteBuffer buffer = ByteBuffer.allocate(4);
+        int loops = 0;
+        while (in.read(buffer) != -1 && loops++ < 20) {
+            buffer.flip();
+            out.write(buffer);
+        }
+        System.out.println(result + (loops > 20 ? " ... lặp vô hạn" : ""));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Sau khi ghi ra hết, `position` bằng `limit` nên buffer không còn chỗ. `read` trả về **0**, không phải -1, nên vòng lặp chạy mãi. Chu trình đầy đủ là: đọc vào, `flip`, ghi ra, `clear`.
+
+Nếu kênh ghi không nhận hết trong một lần (như socket), dùng `compact()` thay cho `clear()` để giữ phần chưa ghi.
+
+```java
+buffer.clear();          // sẵn sàng cho lần ghi vào buffer tiếp theo
+```
+</details>
+
+### 3. Tự viết
+
+Dữ liệu qua mạng đến theo từng mảnh bất kỳ. Viết `decode`: mỗi tin nhắn gồm 4 byte độ dài và nội dung UTF-8. Trả về các tin **đã đủ**, giữ phần dở dang trong buffer cho lần sau.
+
+```java title="MessageDecoder.java"
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MessageDecoder {
+    private final ByteBuffer buffer = ByteBuffer.allocate(1024);
+
+    static byte[] encode(String message) {
+        byte[] body = message.getBytes(StandardCharsets.UTF_8);
+        return ByteBuffer.allocate(4 + body.length).putInt(body.length).put(body).array();
+    }
+
+    List<String> decode(byte[] chunk) {
+        buffer.put(chunk);
+        return List.of();    // TODO
+    }
+
+    public static void main(String[] args) {
+        MessageDecoder d = new MessageDecoder();
+        check("một tin trọn vẹn", List.of("chào"), d.decode(encode("chào")));
+
+        byte[] two = ByteBuffer.allocate(100).put(encode("một")).put(encode("hai")).flip().array();
+        int length = encode("một").length + encode("hai").length;
+        check("hai tin dính nhau", List.of("một", "hai"), d.decode(java.util.Arrays.copyOf(two, length)));
+
+        List<String> received = new ArrayList<>();
+        for (byte b : encode("từng byte")) received.addAll(d.decode(new byte[]{b}));
+        check("đến từng byte một", List.of("từng byte"), received);
+        check("tin rỗng", List.of(""), d.decode(encode("")));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `mark()` trước khi đọc độ dài, `reset()` nếu nội dung chưa đủ.
+- Kết thúc bằng `compact()`, không phải `clear()`, vì có thể còn phần dở dang.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+TCP là một dòng byte, không giữ ranh giới tin nhắn. Mọi giao thức đều phải tự đánh dấu, bằng độ dài ở đầu hoặc bằng ký tự kết thúc.
+
+Bản thật còn phải giới hạn `length`. Nếu không, client gửi độ dài 2 tỷ sẽ làm server cấp phát mảng khổng lồ.
+
+```java
+buffer.flip();
+List<String> messages = new ArrayList<>();
+while (buffer.remaining() >= 4) {
+    buffer.mark();
+    int length = buffer.getInt();
+    if (buffer.remaining() < length) {     // nội dung chưa tới đủ
+        buffer.reset();                    // trả lại 4 byte độ dài
+        break;
+    }
+    byte[] body = new byte[length];
+    buffer.get(body);
+    messages.add(new String(body, StandardCharsets.UTF_8));
+}
+buffer.compact();                          // giữ phần dở, sẵn sàng ghi tiếp
+return messages;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > IO truyền thống làm việc với stream và blocking, nên cần một thread cho mỗi kết nối. NIO làm việc với Buffer và Channel, hỗ trợ non-blocking, và dùng Selector để một thread theo dõi nhiều kết nối, chỉ xử lý những kết nối đã sẵn sàng. Buffer có capacity, position, limit, và phải `flip()` trước khi đọc dữ liệu vừa ghi vào. Thực tế dùng NIO qua Netty, Tomcat, WebFlux. Với Java 21, virtual thread cho phép viết code blocking đơn giản mà vẫn mở rộng được như NIO.

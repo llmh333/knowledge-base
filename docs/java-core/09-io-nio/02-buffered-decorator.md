@@ -144,6 +144,183 @@ Gần như không. `ByteArrayInputStream` đọc từ mảng trong bộ nhớ, k
 Kế thừa thêm tính năng lúc **biên dịch** và cố định cho cả class. Muốn có mọi tổ hợp tính năng thì cần một lớp con cho mỗi tổ hợp. Decorator thêm tính năng lúc **chạy**, bằng cách bọc từng object, và có thể ghép các lớp bọc theo thứ tự tùy ý.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="BufferPredict.java"
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+
+public class BufferPredict {
+    public static void main(String[] args) throws IOException {
+        StringWriter target = new StringWriter();
+        BufferedWriter w = new BufferedWriter(target, 5);
+        w.write("abc");
+        System.out.println("[" + target + "]");              // (1)
+        w.write("defg");
+        System.out.println("[" + target + "]");              // (2)
+        w.flush();
+        System.out.println("[" + target + "]");              // (3)
+
+        BufferedReader r = new BufferedReader(new StringReader("một\n\nhai\r\nba"));
+        String line;
+        while ((line = r.readLine()) != null) System.out.print("<" + line + ">");
+        System.out.println();                                // (4)
+        System.out.println(new BufferedReader(new StringReader("")).readLine()); // (5)
+
+        BufferedReader m = new BufferedReader(new StringReader("xyz"));
+        m.mark(10);
+        char first = (char) m.read();
+        m.reset();
+        System.out.println(first + " " + (char) m.read());   // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[]
+[abcde]
+[abcdefg]
+<một><><hai><ba>
+null
+x x
+```
+
+- (1) Dữ liệu còn nằm trong buffer 5 ký tự.
+- (2) Buffer đầy thì ghi xuống 5 ký tự, phần còn lại tiếp tục chờ. File bị cắt giữa chừng thường là do quên `close()`.
+- (4) `readLine()` bỏ ký tự xuống dòng, hiểu cả `\n` và `\r\n`. Dòng trống là chuỗi rỗng, không phải `null`.
+- (5) `null` chỉ có nghĩa là hết dữ liệu.
+- (6) `mark` và `reset` cho phép đọc thử rồi quay lại. Không phải stream nào cũng hỗ trợ.
+</details>
+
+### 2. Sửa lỗi
+
+Dòng đầu là tiêu đề, phần sau là nội dung, nhưng nội dung luôn rỗng.
+
+```java title="TwoReaders.java"
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
+public class TwoReaders {
+    static String header(InputStream in) throws IOException {
+        return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).readLine();
+    }
+
+    static String body(InputStream in) throws IOException {
+        return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).readLine();
+    }
+
+    public static void main(String[] args) throws IOException {
+        InputStream in = new ByteArrayInputStream("id,name\n1,An\n".getBytes(StandardCharsets.UTF_8));
+        System.out.println("Tiêu đề: " + header(in));
+        System.out.println("Nội dung: " + body(in));
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Để trả về một dòng, `BufferedReader` thứ nhất đã đọc trước cả khối lớn từ `in`. Phần thừa nằm trong buffer của nó, và reader thứ hai không còn gì để đọc. Mỗi stream chỉ nên được bọc buffer **một lần**, rồi truyền reader đó đi khắp nơi.
+
+Lỗi này cũng hay gặp khi tạo nhiều `Scanner` trên `System.in`.
+
+```java
+static String header(BufferedReader reader) throws IOException { return reader.readLine(); }
+
+static String body(BufferedReader reader) throws IOException { return reader.readLine(); }
+
+try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+    System.out.println("Tiêu đề: " + header(reader));
+    System.out.println("Nội dung: " + body(reader));
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết một decorator: `CountingInputStream` đếm số byte đã đọc mà không thay đổi dữ liệu.
+
+```java title="CountingStream.java"
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+public class CountingStream {
+    static class CountingInputStream extends FilterInputStream {
+        private long count = 0;
+
+        CountingInputStream(InputStream in) { super(in); }
+
+        // TODO: override read() và read(byte[], int, int)
+        long count() { return count; }
+    }
+
+    public static void main(String[] args) throws IOException {
+        byte[] data = new byte[1000];
+        CountingInputStream single = new CountingInputStream(new ByteArrayInputStream(data));
+        while (single.read() != -1) { }
+        check("đọc từng byte, không đếm -1", 1000L, single.count());
+
+        CountingInputStream block = new CountingInputStream(new ByteArrayInputStream(data));
+        while (block.read(new byte[300]) != -1) { }
+        check("đọc theo mảng, không đếm hai lần", 1000L, block.count());
+
+        CountingInputStream inner = new CountingInputStream(new ByteArrayInputStream(data));
+        InputStream buffered = new BufferedInputStream(inner, 256);
+        buffered.read();
+        check("bọc ngoài bằng buffer: đọc 1 byte nhưng bên trong đã lấy cả khối", 256L, inner.count());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `FilterInputStream.read(byte[])` gọi lại `read(b, 0, b.length)`. Chỉ override hai method, nếu override cả ba sẽ đếm trùng.
+- Hết dữ liệu thì `read` trả về -1, đừng cộng số đó.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Test cuối cho thấy rõ tác dụng của buffer: nhiều lần đọc nhỏ ở ngoài chỉ thành một lần đọc lớn ở trong. Thứ tự bọc quyết định decorator đếm được gì.
+
+```java
+@Override public int read() throws IOException {
+    int b = super.read();
+    if (b != -1) count++;
+    return b;
+}
+
+@Override public int read(byte[] b, int off, int len) throws IOException {
+    int n = super.read(b, off, len);
+    if (n > 0) count += n;
+    return n;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Buffered stream giữ một mảng đệm (mặc định 8 KB) để gom nhiều lần đọc và ghi nhỏ thành ít lần gọi xuống hệ điều hành, nên nhanh hơn rất nhiều. `BufferedReader.readLine()` là cách tiện nhất để đọc văn bản theo dòng. Khi ghi phải `flush()` hoặc `close()`, không thì dữ liệu cuối bị mất. Java IO dùng Decorator pattern: các stream bọc lẫn nhau, mỗi lớp thêm một khả năng (buffer, giải mã, nén, đọc kiểu dữ liệu), và đóng lớp ngoài cùng là đủ.

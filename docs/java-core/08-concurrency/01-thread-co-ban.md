@@ -165,6 +165,187 @@ Không. `sleep` giữ nguyên mọi lock đang giữ. Ngược lại, `wait()` *
 Không. JVM chỉ thoát khi mọi thread **không phải daemon** đã kết thúc. Thread daemon (như thread của garbage collector) không giữ JVM lại.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Chú ý tên thread ở mỗi dòng.
+
+```java title="ThreadPredict.java"
+public class ThreadPredict {
+    static void hello(String tag) {
+        System.out.println(tag + " " + Thread.currentThread().getName());
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread t = new Thread(() -> hello("(2)"), "phụ");
+        hello("(1)");
+        t.start();
+        t.join();
+        Thread u = new Thread(() -> hello("(3)"), "phụ-2");
+        u.run();
+        System.out.println("(4) " + u.getState() + " " + t.getState());
+        try {
+            t.start();
+        } catch (IllegalThreadStateException e) {
+            System.out.println("(5) không start lại được");
+        }
+        Thread bad = new Thread(() -> { throw new IllegalStateException("hỏng"); }, "lỗi");
+        bad.setUncaughtExceptionHandler((th, e) -> System.out.println("(6) " + th.getName() + ": " + e.getMessage()));
+        bad.start();
+        bad.join();
+        System.out.println("(7) main vẫn chạy");
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+(1) main
+(2) phụ
+(3) main
+(4) NEW TERMINATED
+(5) không start lại được
+(6) lỗi: hỏng
+(7) main vẫn chạy
+```
+
+- (3) `run()` là lời gọi method bình thường, nên chạy trên thread `main`. (4) Vì vậy `u` vẫn ở trạng thái `NEW`.
+- (5) Một object `Thread` chỉ chạy được một lần.
+- (6), (7) Exception trong thread con không lan sang `main`. `join()` cũng không ném lại nó. Muốn biết thì phải đặt handler, hoặc dùng `Future` ở bài Thread pool.
+</details>
+
+### 2. Sửa lỗi
+
+Ba lượt tải, mỗi lượt 200 ms, được viết để chạy song song nhưng vẫn mất 600 ms.
+
+```java title="SequentialJoin.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class SequentialJoin {
+    static void download() {
+        try {
+            Thread.sleep(200);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        long start = System.nanoTime();
+        for (int i = 0; i < 3; i++) {
+            Thread t = new Thread(SequentialJoin::download);
+            t.start();
+            t.join();
+        }
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        System.out.println(ms < 450 ? "Chạy song song" : "Chạy tuần tự, mất hơn 450 ms");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`join()` nằm trong cùng vòng lặp với `start()`, nên thread sau chỉ bắt đầu khi thread trước đã xong. Phải `start()` tất cả, rồi mới `join()` từng cái.
+
+```java
+List<Thread> threads = new ArrayList<>();
+for (int i = 0; i < 3; i++) {
+    Thread t = new Thread(SequentialJoin::download);
+    t.start();
+    threads.add(t);
+}
+for (Thread t : threads) t.join();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `runAll`: chạy mỗi việc trên một thread riêng, chờ tất cả, trả về kết quả **theo đúng thứ tự đầu vào**. Chỉ dùng `Thread`, chưa dùng thread pool.
+
+```java title="RunAll.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+public class RunAll {
+    static <T> List<T> runAll(List<Supplier<T>> jobs) throws InterruptedException {
+        List<T> results = new ArrayList<>();
+        for (Supplier<T> job : jobs) results.add(job.get());    // TODO: đang chạy tuần tự
+        return results;
+    }
+
+    static String slow(String value, long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return value;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        check("đúng thứ tự dù việc đầu chậm nhất", List.of("a", "b", "c"),
+                runAll(List.of(() -> slow("a", 150), () -> slow("b", 10), () -> slow("c", 50))));
+
+        // Mỗi việc chờ cho tới khi cả 4 việc cùng đang chạy
+        CountDownLatch together = new CountDownLatch(4);
+        Supplier<Boolean> job = () -> {
+            together.countDown();
+            try {
+                return together.await(1000, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        };
+        check("cả 4 việc chạy cùng lúc", List.of(true, true, true, true), runAll(List.of(job, job, job, job)));
+        check("không có việc nào", List.of(), runAll(List.<Supplier<String>>of()));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Tạo sẵn một mảng kết quả, mỗi thread ghi vào **ô riêng** của mình.
+- Biến dùng trong lambda phải effectively final: chép `i` ra một biến mới.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Các thread ghi vào các ô khác nhau nên không tranh chấp. `join()` đảm bảo `main` thấy được những gì các thread đã ghi.
+
+```java
+Object[] results = new Object[jobs.size()];
+List<Thread> threads = new ArrayList<>();
+for (int i = 0; i < jobs.size(); i++) {
+    int index = i;
+    Thread t = new Thread(() -> results[index] = jobs.get(index).get());
+    threads.add(t);
+    t.start();
+}
+for (Thread t : threads) t.join();
+List<T> list = new ArrayList<>();
+for (Object r : results) {
+    @SuppressWarnings("unchecked") T value = (T) r;
+    list.add(value);
+}
+return list;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Concurrency là nhiều việc cùng diễn ra (có thể xen kẽ), parallelism là nhiều việc chạy thật sự cùng lúc trên nhiều nhân. Tạo thread bằng cách truyền `Runnable` cho `Thread`, gọi `start()` chứ không phải `run()`. Thread có các trạng thái NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED. Dừng thread bằng `interrupt()` kết hợp với việc thread tự kiểm tra cờ, và không nuốt `InterruptedException`. Virtual thread (chính thức từ Java 21) rất nhẹ, hợp với việc chờ IO nhiều, và không cần dùng pool.

@@ -162,6 +162,207 @@ Mọi key rơi vào cùng một bucket. Map vẫn chạy đúng, vì `equals` v�
 Trong môi trường đa luồng, `get(key)` trả về `null` sẽ không phân biệt được "không có key" với "value là null". Bạn cũng không thể gọi `containsKey` rồi `get` để kiểm tra, vì giữa hai lời gọi đó thread khác có thể đã sửa map. Cấm `null` loại bỏ hoàn toàn sự mơ hồ này.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Ghi ra giấy kết quả của 5 dòng in, rồi mới chạy.
+
+```java title="MapPredict.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class MapPredict {
+    public static void main(String[] args) {
+        Map<String, Integer> m = new HashMap<>();
+        System.out.println("Aa".hashCode() == "BB".hashCode()); // (1)
+        m.put("Aa", 1);
+        m.put("BB", 2);
+        System.out.println(m.size());                           // (2)
+        System.out.println(m.put("Aa", 3));                     // (3)
+        System.out.println(m.merge("BB", 5, (a, b) -> null));   // (4)
+        System.out.println(m);                                  // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+true
+2
+1
+null
+{Aa=3}
+```
+
+- (1) Hai chuỗi khác nhau vẫn có thể cùng `hashCode`, ở đây đều là 2112.
+- (2) Cùng bucket nhưng `equals` khác nhau, nên là hai key riêng.
+- (3) `put` trả về giá trị **cũ** khi ghi đè.
+- (4) Hàm trong `merge` trả về `null` thì key bị **xóa**.
+- (5) `BB` đã bị xóa ở dòng trên.
+</details>
+
+### 2. Sửa lỗi
+
+Cache này phải gọi database 2 lần, nhưng thực tế gọi 4 lần. Vì sao? Sửa method `find`.
+
+```java title="UserCache.java"
+import java.util.HashMap;
+import java.util.Map;
+
+public class UserCache {
+    static final Map<String, String> cache = new HashMap<>();
+    static int dbCalls = 0;
+
+    static String loadFromDb(String id) {
+        dbCalls++;
+        return id.equals("u1") ? "An" : null;   // không có user thì trả về null
+    }
+
+    static String find(String id) {
+        String name = cache.get(id);
+        if (name == null) {
+            name = loadFromDb(id);
+            cache.put(id, name);
+        }
+        return name;
+    }
+
+    public static void main(String[] args) {
+        for (int i = 0; i < 3; i++) find("u1");
+        for (int i = 0; i < 3; i++) find("khong-co");
+        System.out.println("Số lần gọi DB: " + dbCalls + " (mong đợi 2)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`get` trả về `null` cho cả "chưa có trong cache" lẫn "đã lưu và giá trị là null". User không tồn tại vì thế bị hỏi lại database mỗi lần. Dùng `containsKey` để phân biệt.
+
+`computeIfAbsent` không giúp được ở đây: khi hàm trả về `null`, nó không lưu gì vào map.
+
+```java
+static String find(String id) {
+    if (!cache.containsKey(id)) {
+        cache.put(id, loadFromDb(id));
+    }
+    return cache.get(id);
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `put` và `get` cho một `HashMap` thu nhỏ. Yêu cầu: xử lý va chạm bằng danh sách liên kết, cho phép key `null`, gấp đôi bảng khi vượt 75%.
+
+```java title="MiniHashMap.java"
+import java.util.Objects;
+
+public class MiniHashMap<K, V> {
+    private static class Node<K, V> {
+        final K key;
+        V value;
+        Node<K, V> next;
+        Node(K key, V value, Node<K, V> next) { this.key = key; this.value = value; this.next = next; }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Node<K, V>[] table = (Node<K, V>[]) new Node[4];
+    private int size;
+
+    public V put(K key, V value) {
+        return null;    // TODO
+    }
+
+    public V get(K key) {
+        return null;    // TODO
+    }
+
+    public int size() { return size; }
+    int capacity() { return table.length; }
+
+    public static void main(String[] args) {
+        MiniHashMap<String, Integer> m = new MiniHashMap<>();
+        check("put key mới trả về null", null, m.put("Aa", 1));
+        m.put("BB", 2);                                  // cùng hashCode với "Aa"
+        check("va chạm vẫn đọc đúng Aa", 1, m.get("Aa"));
+        check("va chạm vẫn đọc đúng BB", 2, m.get("BB"));
+        check("ghi đè trả về giá trị cũ", 1, m.put("Aa", 10));
+        check("ghi đè không tăng size", 2, m.size());
+        m.put(null, 99);
+        check("key null", 99, m.get(null));
+        check("key không tồn tại", null, m.get("zz"));
+        for (int i = 0; i < 100; i++) m.put("k" + i, i);
+        check("size sau khi thêm nhiều", 103, m.size());
+        check("đọc đúng sau resize", 57, m.get("k57"));
+        check("capacity đã tăng", 256, m.capacity());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Viết trước một hàm tính vị trí bucket, dùng chung cho `put`, `get` và lúc mở rộng bảng.
+- `Objects.equals` so sánh được cả key `null`.
+- Khi mở rộng, phải tính lại vị trí của **mọi** node theo kích thước mới.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Quên tính lại vị trí khi mở rộng là lỗi hay gặp nhất: `size` vẫn đúng nhưng `get` không tìm thấy nhiều key.
+
+```java
+private int indexFor(Object key, int capacity) {
+    int h = key == null ? 0 : key.hashCode();
+    return (capacity - 1) & (h ^ (h >>> 16));
+}
+
+public V put(K key, V value) {
+    int i = indexFor(key, table.length);
+    for (Node<K, V> n = table[i]; n != null; n = n.next) {
+        if (Objects.equals(n.key, key)) {
+            V old = n.value;
+            n.value = value;
+            return old;
+        }
+    }
+    table[i] = new Node<>(key, value, table[i]);
+    if (++size > table.length * 0.75) resize();
+    return null;
+}
+
+public V get(K key) {
+    for (Node<K, V> n = table[indexFor(key, table.length)]; n != null; n = n.next) {
+        if (Objects.equals(n.key, key)) return n.value;
+    }
+    return null;
+}
+
+@SuppressWarnings("unchecked")
+private void resize() {
+    Node<K, V>[] bigger = (Node<K, V>[]) new Node[table.length * 2];
+    for (Node<K, V> head : table) {
+        for (Node<K, V> n = head; n != null; n = n.next) {
+            int i = indexFor(n.key, bigger.length);
+            bigger[i] = new Node<>(n.key, n.value, bigger[i]);
+        }
+    }
+    table = bigger;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `HashMap` là mảng các bucket. Khi `put`, nó tính `hashCode`, trộn bit, lấy `(n - 1) & hash` để chọn bucket, rồi dùng `equals` để tìm key trùng trong bucket. Key khác nhau mà cùng bucket là collision, được nối thành danh sách liên kết, và từ Java 8 được chuyển thành cây đỏ đen khi bucket có từ 8 node (capacity từ 64). Khi số phần tử vượt capacity × 0,75, map nhân đôi capacity. `HashMap` không thread-safe, nên dùng `ConcurrentHashMap` khi có nhiều thread. Key phải immutable và override đúng `equals`/`hashCode`.

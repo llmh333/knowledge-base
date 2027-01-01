@@ -118,6 +118,155 @@ Chỉ giữ lại một người, vì comparator trả về 0 và `TreeSet` coi 
 `new ArrayList<>(new LinkedHashSet<>(list))`, hoặc `list.stream().distinct().toList()`. Cả hai đều giữ thứ tự xuất hiện đầu tiên.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="SetPredict.java"
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+public class SetPredict {
+    public static void main(String[] args) {
+        Set<String> linked = new LinkedHashSet<>();
+        System.out.println(linked.add("b") + " " + linked.add("a") + " " + linked.add("b")); // (1)
+        System.out.println(linked);                                        // (2)
+        TreeSet<String> tree = new TreeSet<>(List.of("b", "A", "a", "10", "9"));
+        System.out.println(tree);                                          // (3)
+        System.out.println(tree.first() + " " + tree.higher("a"));         // (4)
+        TreeSet<String> noCase = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        noCase.addAll(List.of("Java", "JAVA", "go"));
+        System.out.println(noCase + " " + noCase.contains("jAvA"));        // (5)
+        System.out.println(new HashSet<>(List.of(1, 2)).equals(new TreeSet<>(List.of(2, 1)))); // (6)
+        Set<Object> mixed = new HashSet<>(List.of(1, 1L, "1"));
+        System.out.println(mixed.size());                                  // (7)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+true true false
+[b, a]
+[10, 9, A, a, b]
+10 b
+[go, Java] true
+true
+3
+```
+
+- (1) `add` trả về `false` khi phần tử đã có. (2) Thêm lại không đổi thứ tự.
+- (3) Chuỗi xếp theo mã ký tự: số, rồi chữ hoa, rồi chữ thường. `"10"` đứng trước `"9"`.
+- (4) `higher` tìm phần tử lớn hơn **hẳn**.
+- (5) `TreeSet` coi trùng khi comparator trả về 0, nên `JAVA` bị bỏ và `contains` cũng không phân biệt hoa thường.
+- (6) Hai set bằng nhau khi cùng phần tử, không quan tâm loại hay thứ tự.
+- (7) `1`, `1L` và `"1"` khác kiểu nên `equals` là `false`.
+</details>
+
+### 2. Sửa lỗi
+
+Bảng điểm phải có 3 người nhưng chỉ còn 2. Sửa comparator.
+
+```java title="ScoreBoard.java"
+import java.util.Comparator;
+import java.util.List;
+import java.util.TreeSet;
+
+public class ScoreBoard {
+    record Player(int id, String name, int score) { }
+
+    public static void main(String[] args) {
+        Comparator<Player> order = Comparator.comparingInt(Player::score).reversed()
+                .thenComparing(Player::name);
+        TreeSet<Player> board = new TreeSet<>(order);
+        board.addAll(List.of(
+                new Player(1, "An", 90),
+                new Player(2, "An", 90),
+                new Player(3, "Chi", 95)));
+        System.out.println(board.size() + " người (mong đợi 3)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Hai người tên An cùng 90 điểm nên comparator trả về 0, và `TreeSet` coi là một. Luôn kết thúc comparator dùng cho `TreeSet`/`TreeMap` bằng một trường duy nhất như `id`.
+
+```java
+.thenComparing(Player::name)
+.thenComparingInt(Player::id);      // tiêu chí cuối phải là duy nhất
+```
+</details>
+
+### 3. Tự viết
+
+Viết `union`, `intersection`, `difference`. Không được sửa hai set đầu vào, và giữ thứ tự của set thứ nhất.
+
+```java title="SetOps.java"
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+public class SetOps {
+    static <T> Set<T> union(Set<T> a, Set<T> b) { return Set.of(); }          // TODO
+    static <T> Set<T> intersection(Set<T> a, Set<T> b) { return Set.of(); }   // TODO
+    static <T> Set<T> difference(Set<T> a, Set<T> b) { return Set.of(); }     // TODO
+
+    public static void main(String[] args) {
+        Set<String> oldRoles = new LinkedHashSet<>(List.of("xem", "sửa", "xóa"));
+        Set<String> newRoles = new LinkedHashSet<>(List.of("sửa", "duyệt", "xem"));
+        check("hợp", "[xem, sửa, xóa, duyệt]", union(oldRoles, newRoles).toString());
+        check("giao", "[xem, sửa]", intersection(oldRoles, newRoles).toString());
+        check("quyền bị gỡ", "[xóa]", difference(oldRoles, newRoles).toString());
+        check("quyền được thêm", "[duyệt]", difference(newRoles, oldRoles).toString());
+        check("set đầu vào không đổi", "[xem, sửa, xóa]", oldRoles.toString());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Chép set thứ nhất ra `LinkedHashSet`, rồi dùng `addAll`, `retainAll`, `removeAll`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+So sánh danh sách cũ và mới để biết cần thêm gì, xóa gì là việc rất hay gặp, ví dụ khi cập nhật quyền hoặc tag.
+
+```java
+static <T> Set<T> union(Set<T> a, Set<T> b) {
+    Set<T> result = new LinkedHashSet<>(a);
+    result.addAll(b);
+    return result;
+}
+static <T> Set<T> intersection(Set<T> a, Set<T> b) {
+    Set<T> result = new LinkedHashSet<>(a);
+    result.retainAll(b);
+    return result;
+}
+static <T> Set<T> difference(Set<T> a, Set<T> b) {
+    Set<T> result = new LinkedHashSet<>(a);
+    result.removeAll(b);
+    return result;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `HashSet` thực chất là `HashMap` với phần tử làm key, nên thao tác O(1), không có thứ tự, và xác định trùng bằng `hashCode` rồi `equals`. `LinkedHashSet` giữ thứ tự thêm vào. `TreeSet` là cây đỏ đen, luôn được sắp xếp, thao tác O(log n), có các method tìm theo khoảng như `floor` và `ceiling`, và xác định trùng bằng `compareTo`. Không sửa field tham gia `hashCode` khi object đang nằm trong set.

@@ -128,6 +128,180 @@ public class ProducerConsumerDemo {
 Gửi poison pill, hoặc interrupt thread đó (`take()` sẽ ném `InterruptedException`), ví dụ bằng `executor.shutdownNow()`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="QueuePredict.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.TimeUnit;
+
+public class QueuePredict {
+    public static void main(String[] args) throws InterruptedException {
+        BlockingQueue<Integer> q = new ArrayBlockingQueue<>(3);
+        System.out.println(q.offer(1) + " " + q.add(2) + " " + q.offer(3) + " " + q.offer(4));  // (1)
+        try {
+            q.add(5);
+        } catch (IllegalStateException e) {
+            System.out.println("add ném: " + e.getMessage());                                   // (2)
+        }
+        System.out.println(q.remainingCapacity() + " " + q.peek() + " " + q.take());            // (3)
+        List<Integer> out = new ArrayList<>();
+        System.out.println(q.drainTo(out, 10) + " " + out + " " + q.size());                    // (4)
+        System.out.println(q.poll() + " " + q.poll(50, TimeUnit.MILLISECONDS));                 // (5)
+        System.out.println(new SynchronousQueue<Integer>().offer(1));                           // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+true true true false
+add ném: Queue full
+0 1 1
+2 [2, 3] 0
+null null
+false
+```
+
+- (1), (2) Khi đầy: `offer` trả về `false`, `add` ném exception, còn `put` sẽ chờ.
+- (4) `drainTo` lấy nhiều phần tử một lần, không chờ nếu thiếu.
+- (5) Khi rỗng: `poll()` trả về `null` ngay, bản có thời hạn thì chờ hết hạn mới trả về `null`, còn `take` chờ mãi.
+- (6) `SynchronousQueue` không chứa được phần tử nào. `offer` chỉ thành công khi có thread đang chờ nhận.
+</details>
+
+### 2. Sửa lỗi
+
+Có 3 consumer, nhưng khi hết việc chỉ một consumer dừng.
+
+```java title="OnePill.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+
+public class OnePill {
+    static final String STOP = new String("STOP");
+
+    public static void main(String[] args) throws InterruptedException {
+        BlockingQueue<String> queue = new ArrayBlockingQueue<>(10);
+        List<Thread> consumers = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Thread t = new Thread(() -> {
+                try {
+                    while (queue.take() != STOP) { }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            t.setDaemon(true);
+            consumers.add(t);
+            t.start();
+        }
+        for (int i = 0; i < 5; i++) queue.put("việc " + i);
+        queue.put(STOP);
+        int alive = 0;
+        for (Thread t : consumers) {
+            t.join(500);
+            if (t.isAlive()) alive++;
+        }
+        System.out.println("Consumer còn bị kẹt: " + alive + " (mong đợi 0)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Mỗi tín hiệu chỉ được một consumer lấy. Có hai cách: producer gửi đủ số tín hiệu bằng số consumer, hoặc consumer chuyền lại tín hiệu trước khi dừng. Cách sau không cần producer biết có bao nhiêu consumer.
+
+`STOP` được so sánh bằng `==` và tạo bằng `new String`, nên một việc có tên "STOP" không bị hiểu nhầm là tín hiệu.
+
+```java
+while (queue.take() != STOP) { }
+queue.put(STOP);           // chuyền lại cho consumer khác
+```
+</details>
+
+### 3. Tự viết
+
+Viết `takeBatch` để ghi database theo lô: chờ tới khi có phần tử đầu tiên, rồi gom thêm cho tới khi đủ `max` **hoặc** hết `maxWaitMs`.
+
+```java title="BatchTaker.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+public class BatchTaker {
+    static <T> List<T> takeBatch(BlockingQueue<T> queue, int max, long maxWaitMs) throws InterruptedException {
+        return List.of();    // TODO
+    }
+
+    static void later(long ms, Runnable r) {
+        new Thread(() -> {
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                return;
+            }
+            r.run();
+        }).start();
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        BlockingQueue<Integer> q = new ArrayBlockingQueue<>(100);
+        q.addAll(List.of(1, 2, 3, 4, 5));
+        check("đủ lô thì trả ngay", List.of(1, 2, 3), takeBatch(q, 3, 5000));
+        check("thiếu thì trả phần đang có", List.of(4, 5), takeBatch(q, 3, 100));
+        later(200, () -> q.add(6));
+        check("chờ phần tử đầu tiên dù lâu hơn maxWait", List.of(6), takeBatch(q, 3, 50));
+        q.add(7);
+        later(100, () -> q.add(8));
+        check("gom cả phần tử đến trong lúc chờ", List.of(7, 8), takeBatch(q, 2, 3000));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Dùng `take()` cho phần tử đầu, `poll(thời gian còn lại)` cho các phần tử sau.
+- Tính một hạn chót chung. Nếu mỗi lần đều `poll(maxWaitMs)` thì tổng thời gian chờ có thể dài gấp nhiều lần.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Ghi 100 dòng trong một lô nhanh hơn nhiều so với 100 lần ghi lẻ. Giới hạn thời gian đảm bảo dữ liệu không nằm chờ quá lâu khi ít việc.
+
+```java
+List<T> batch = new ArrayList<>();
+batch.add(queue.take());                       // chờ phần tử đầu tiên
+long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMs);
+while (batch.size() < max) {
+    T item = queue.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+    if (item == null) break;                   // hết thời gian gom
+    batch.add(item);
+}
+return batch;
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Producer-consumer tách bên tạo việc và bên xử lý việc qua một hàng đợi, giúp giảm độ trễ, cân bằng tải và chống quá tải. `BlockingQueue` là hàng đợi thread-safe biết chờ: `put` chờ khi đầy, `take` chờ khi rỗng, còn `offer`/`poll` có phiên bản chờ có thời hạn. `ArrayBlockingQueue` bắt buộc có giới hạn và dùng một lock, `LinkedBlockingQueue` có giới hạn tùy chọn và dùng hai lock. Luôn đặt giới hạn để có backpressure, và dùng poison pill để dừng consumer.

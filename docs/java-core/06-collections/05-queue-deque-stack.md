@@ -125,6 +125,165 @@ Không. `toString` duyệt mảng heap theo thứ tự lưu trữ, chỉ đảm 
 Vì `poll()`, `peek()` và các method tương tự dùng `null` để báo "deque rỗng". Nếu cho phép phần tử `null`, sẽ không phân biệt được "rỗng" với "lấy ra được phần tử null".
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="DequePredict.java"
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.NoSuchElementException;
+import java.util.PriorityQueue;
+import java.util.Queue;
+import java.util.List;
+
+public class DequePredict {
+    public static void main(String[] args) {
+        Deque<Integer> d = new ArrayDeque<>();
+        d.push(1);
+        d.offer(2);
+        d.push(3);
+        d.addLast(4);
+        System.out.println(d);                                      // (1)
+        System.out.println(d.pop() + " " + d.pollLast() + " " + d.peek()); // (2)
+        System.out.println(d);                                      // (3)
+        Queue<Integer> empty = new ArrayDeque<>();
+        System.out.println(empty.peek());                           // (4)
+        try {
+            empty.remove();
+        } catch (NoSuchElementException e) {
+            System.out.println("NoSuchElementException");           // (5)
+        }
+        PriorityQueue<String> pq = new PriorityQueue<>(List.of("cam", "An", "bơ"));
+        System.out.println(pq.poll() + " " + pq.poll());            // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+[3, 1, 2, 4]
+3 4 1
+[1, 2]
+null
+NoSuchElementException
+An bơ
+```
+
+- (1) `push` thêm vào **đầu**, `offer` và `addLast` thêm vào **cuối**.
+- (2) `pop` lấy ở đầu, `pollLast` lấy ở cuối, `peek` chỉ xem phần tử đầu.
+- (4), (5) Cùng một tình huống rỗng, một nhóm method trả về `null`, nhóm kia ném exception.
+- (6) Thứ tự mặc định của `String` xếp chữ hoa trước chữ thường.
+</details>
+
+### 2. Sửa lỗi
+
+Việc khẩn cấp nhất lại được xử lý cuối cùng. Số nhỏ hơn nghĩa là ưu tiên hơn.
+
+```java title="PriorityBug.java"
+import java.util.PriorityQueue;
+
+public class PriorityBug {
+    record Job(String name, int priority) { }
+
+    public static void main(String[] args) {
+        PriorityQueue<Job> queue = new PriorityQueue<>((a, b) -> a.priority() - b.priority());
+        queue.offer(new Job("khẩn cấp", -10));
+        queue.offer(new Job("lúc nào cũng được", Integer.MAX_VALUE));
+        queue.offer(new Job("bình thường", 0));
+        while (!queue.isEmpty()) System.out.println(queue.poll().name());
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`Integer.MAX_VALUE - (-10)` tràn số và thành số âm, nên việc ít quan trọng nhất bị coi là ưu tiên hơn việc khẩn cấp. Dùng `Integer.compare` hoặc `Comparator.comparingInt(Job::priority)`.
+
+```java
+PriorityQueue<Job> queue = new PriorityQueue<>((a, b) -> Integer.compare(a.priority(), b.priority()));
+```
+</details>
+
+### 3. Tự viết
+
+Viết lịch sử duyệt web: `visit` mở trang mới, `back` và `forward` di chuyển. Mở trang mới thì mất phần `forward`. Không đi tiếp được thì giữ nguyên trang hiện tại.
+
+```java title="BrowserHistory.java"
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+public class BrowserHistory {
+    private final Deque<String> back = new ArrayDeque<>();
+    private final Deque<String> forward = new ArrayDeque<>();
+    private String current;
+
+    BrowserHistory(String home) { current = home; }
+
+    void visit(String url) { }                      // TODO
+    String back() { return current; }               // TODO
+    String forward() { return current; }            // TODO
+
+    public static void main(String[] args) {
+        BrowserHistory h = new BrowserHistory("home");
+        h.visit("a");
+        h.visit("b");
+        check("lùi một trang", "a", h.back());
+        check("lùi về đầu", "home", h.back());
+        check("hết trang để lùi", "home", h.back());
+        check("tiến một trang", "a", h.forward());
+        h.visit("c");
+        check("mở trang mới thì mất phần tiến", "c", h.forward());
+        check("lùi về trang trước c", "a", h.back());
+        check("tiến lại c", "c", h.forward());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Hai ngăn xếp: một cho các trang phía sau, một cho các trang phía trước.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Chức năng hoàn tác và làm lại (undo/redo) trong trình soạn thảo cũng dùng đúng hai ngăn xếp như vậy.
+
+```java
+void visit(String url) {
+    back.push(current);
+    current = url;
+    forward.clear();
+}
+String back() {
+    if (!back.isEmpty()) {
+        forward.push(current);
+        current = back.pop();
+    }
+    return current;
+}
+String forward() {
+    if (!forward.isEmpty()) {
+        back.push(current);
+        current = forward.pop();
+    }
+    return current;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `Queue` có hai nhóm method: `add`/`remove`/`element` ném exception khi lỗi, còn `offer`/`poll`/`peek` trả về `false` hoặc `null`. `Deque` thêm và lấy được ở hai đầu, dùng làm cả queue lẫn stack, và `ArrayDeque` là lựa chọn mặc định. Không dùng class `Stack` vì nó đồng bộ không cần thiết và kế thừa `Vector` nên chèn được vào giữa. `PriorityQueue` là binary heap: `poll` luôn trả về phần tử nhỏ nhất, nhưng duyệt thì không ra thứ tự sắp xếp.

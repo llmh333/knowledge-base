@@ -152,6 +152,160 @@ Của object thuộc class **bao ngoài** chứa lambda. Lambda không tạo ra 
 Chỉ khi method trừu tượng của functional interface có khai báo `throws` exception đó. `Function`, `Consumer`, `Supplier` không khai báo `throws`, nên lambda gán cho chúng không ném được checked exception, mà phải bắt bên trong hoặc bọc thành unchecked exception. `Callable` thì có `throws Exception` nên ném được.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="CapturePredict.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+public class CapturePredict {
+    int field = 1;
+
+    Supplier<Integer> readField() { return () -> field; }
+
+    public static void main(String[] args) {
+        List<Supplier<Integer>> list = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            int copy = i;
+            list.add(() -> copy * 10);
+        }
+        for (Supplier<Integer> s : list) System.out.print(s.get() + " ");
+        System.out.println();                                  // (1)
+
+        StringBuilder sb = new StringBuilder("a");
+        Supplier<String> late = () -> sb.toString();
+        sb.append("b");
+        System.out.println(late.get());                        // (2)
+
+        CapturePredict p = new CapturePredict();
+        Supplier<Integer> r = p.readField();
+        p.field = 99;
+        System.out.println(r.get());                           // (3)
+
+        String s = "xin chào";
+        Supplier<Integer> len = s::length;
+        Supplier<String> now = () -> { System.out.print("[chạy] "); return "xong"; };
+        System.out.println(len.get());                         // (4)
+        now.get();
+        System.out.println(now.get());                         // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+0 10 20 
+ab
+99
+8
+[chạy] [chạy] xong
+```
+
+- (1) Mỗi vòng lặp có một biến `copy` riêng, nên mỗi lambda giữ một giá trị riêng.
+- (2) Lambda giữ bản sao của **địa chỉ**, không phải của nội dung. Object bị sửa thì lambda thấy.
+- (3) Lambda giữ `this`, rồi đọc `field` lúc **chạy**, không phải lúc tạo.
+- (5) Thân lambda chạy mỗi lần gọi `get()`. Lời gọi đầu in `[chạy]` rồi bỏ kết quả.
+</details>
+
+### 2. Sửa lỗi
+
+Đếm số đơn bị lỗi trong `forEach` không biên dịch được. Sửa theo cách không cần biến đếm.
+
+```java title="CountBug.java"
+import java.util.List;
+
+public class CountBug {
+    record Order(String id, boolean failed) { }
+
+    public static void main(String[] args) {
+        List<Order> orders = List.of(new Order("1", true), new Order("2", false), new Order("3", true));
+        int failed = 0;
+        orders.forEach(o -> { if (o.failed()) failed++; });
+        System.out.println("Số đơn lỗi: " + failed);
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Lambda chỉ dùng được biến cục bộ **effectively final**. Cách lách bằng mảng `int[] failed = {0}` biên dịch được, nhưng sai khi chạy song song. Mô tả thẳng điều muốn có ("đếm các đơn lỗi") thì không cần biến nào bị sửa.
+
+```java
+long failed = orders.stream().filter(Order::failed).count();
+```
+</details>
+
+### 3. Tự viết
+
+Viết `CommandBus`: đăng ký lệnh theo tên, mỗi lệnh là một lambda nhận tham số và trả về kết quả. Lệnh không tồn tại thì trả về thông báo.
+
+```java title="CommandBusDemo.java"
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
+
+public class CommandBusDemo {
+    static class CommandBus {
+        private final Map<String, Function<String, String>> commands = new TreeMap<>();
+
+        void register(String name, Function<String, String> action) { }    // TODO
+        /** Ví dụ: run("upper xin chào") chạy lệnh "upper" với tham số "xin chào". */
+        String run(String line) { return ""; }                             // TODO
+        String help() { return String.join(", ", commands.keySet()); }
+    }
+
+    static String reverse(String s) { return new StringBuilder(s).reverse().toString(); }
+
+    public static void main(String[] args) {
+        CommandBus bus = new CommandBus();
+        bus.register("upper", String::toUpperCase);           // method của chính tham số
+        bus.register("reverse", CommandBusDemo::reverse);     // method static
+        bus.register("help", arg -> bus.help());              // lambda không dùng tham số
+        check("method reference tới instance method", "XIN CHÀO", bus.run("upper xin chào"));
+        check("method reference tới static method", "cba", bus.run("reverse abc"));
+        check("lệnh không có tham số", "help, reverse, upper", bus.run("help"));
+        check("lệnh không tồn tại", "không có lệnh xoa", bus.run("xoa het"));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `line.split(" ", 2)` tách thành tối đa 2 phần: tên lệnh và phần còn lại.
+- `getOrDefault` nhận được một lambda làm giá trị mặc định.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Map từ tên tới lambda thay được một `switch` dài. Thêm lệnh mới không phải sửa `CommandBus`.
+
+```java
+void register(String name, Function<String, String> action) { commands.put(name, action); }
+
+/** Ví dụ: run("upper xin chào") chạy lệnh "upper" với tham số "xin chào". */
+String run(String line) {
+    String[] parts = line.split(" ", 2);
+    String arg = parts.length > 1 ? parts[1] : "";
+    return commands.getOrDefault(parts[0], a -> "không có lệnh " + parts[0]).apply(arg);
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Lambda là cài đặt ngắn gọn cho functional interface. Bản thân lambda không có kiểu riêng, kiểu được suy ra từ ngữ cảnh (target typing). Khác anonymous class: `this` trong lambda là object bao ngoài, lambda không có state, và được biên dịch bằng `invokedynamic` thay vì sinh file class riêng. Biến cục bộ dùng trong lambda phải effectively final vì giá trị được copy vào lambda. Method reference (`Class::method`) là cách viết gọn khi lambda chỉ gọi một method có sẵn.

@@ -173,6 +173,208 @@ Với `wait`/`notifyAll`, producer và consumer cùng chờ trên một object, 
 Không. Thread đang ở trạng thái `BLOCKED` chờ vào khối `synchronized` không phản ứng với interrupt. Nếu cần hủy việc chờ lock, dùng `lockInterruptibly()` hoặc `tryLock(timeout)` của `ReentrantLock`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="LockPredict.java"
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+public class LockPredict {
+    static boolean result;
+
+    static boolean otherThread(java.util.function.BooleanSupplier s) throws InterruptedException {
+        Thread t = new Thread(() -> result = s.getAsBoolean());
+        t.start();
+        t.join();
+        return result;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        ReentrantLock lock = new ReentrantLock();
+        lock.lock();
+        System.out.println(lock.tryLock() + " " + lock.getHoldCount());        // (1)
+        lock.unlock();
+        System.out.println(lock.isLocked() + " " + otherThread(lock::tryLock)); // (2)
+        lock.unlock();
+        System.out.println(lock.isLocked());                                   // (3)
+        try {
+            lock.unlock();
+        } catch (IllegalMonitorStateException e) {
+            System.out.println("không giữ khóa mà unlock");                     // (4)
+        }
+
+        ReentrantReadWriteLock rw = new ReentrantReadWriteLock();
+        rw.readLock().lock();
+        System.out.println(otherThread(() -> rw.readLock().tryLock()));        // (5)
+        System.out.println(rw.writeLock().tryLock());                          // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+true 2
+true false
+false
+không giữ khóa mà unlock
+true
+false
+```
+
+- (1) Khóa reentrant: thread đang giữ lấy lại được, số lần giữ tăng lên 2.
+- (2) Nhả một lần thì vẫn còn giữ, nên thread khác không lấy được. (3) Nhả đủ hai lần mới mở.
+- (5) Nhiều thread cùng giữ read lock được.
+- (6) Đang giữ read lock thì **không nâng lên** write lock được, kể cả cùng một thread. Dùng `lock()` thay vì `tryLock()` ở đây sẽ tự deadlock.
+</details>
+
+### 2. Sửa lỗi
+
+Một đơn hàng lỗi làm mọi đơn sau đó bị treo.
+
+```java title="ForgottenUnlock.java"
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class ForgottenUnlock {
+    static final ReentrantLock lock = new ReentrantLock();
+
+    static void process(String order) throws InterruptedException {
+        if (!lock.tryLock(200, TimeUnit.MILLISECONDS)) {
+            System.out.println(order + ": không lấy được khóa");
+            return;
+        }
+        if (order.isEmpty()) throw new IllegalArgumentException("đơn rỗng");
+        System.out.println(order + ": xong");
+        lock.unlock();
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        for (String order : new String[]{"DH1", "", "DH3"}) {
+            Thread t = new Thread(() -> {
+                try {
+                    process(order);
+                } catch (Exception e) {
+                    System.out.println("Lỗi: " + e.getMessage());
+                }
+            });
+            t.start();
+            t.join();
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Exception làm chương trình nhảy qua dòng `unlock()`. Thread đó kết thúc nhưng khóa vẫn bị giữ mãi, khác với `synchronized` tự nhả khóa. Mẫu bắt buộc: `lock()`, rồi ngay sau đó là `try`, và `unlock()` trong `finally`.
+
+```java
+try {
+    if (order.isEmpty()) throw new IllegalArgumentException("đơn rỗng");
+    System.out.println(order + ": xong");
+} finally {
+    lock.unlock();
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết `getOrLoad` cho cache đọc nhiều ghi ít: có sẵn thì chỉ cần read lock, chưa có thì nạp **đúng một lần** dù nhiều thread cùng hỏi.
+
+```java title="ReadMostlyCache.java"
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Function;
+
+public class ReadMostlyCache {
+    private final Map<String, String> map = new HashMap<>();
+    private final ReadWriteLock rw = new ReentrantReadWriteLock();
+
+    String getOrLoad(String key, Function<String, String> loader) {
+        return loader.apply(key);    // TODO
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        ReadMostlyCache cache = new ReadMostlyCache();
+        AtomicInteger loads = new AtomicInteger();
+        Function<String, String> slowLoader = k -> {
+            loads.incrementAndGet();
+            try {
+                Thread.sleep(30);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return k.toUpperCase();
+        };
+        check("nạp lần đầu", "A", cache.getOrLoad("a", slowLoader));
+        check("lần sau lấy từ cache", "A", cache.getOrLoad("a", slowLoader));
+        check("chỉ nạp một lần", 1, loads.get());
+
+        loads.set(0);
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Thread t = new Thread(() -> cache.getOrLoad("b", slowLoader));
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+        check("20 thread cùng hỏi, vẫn nạp một lần", 1, loads.get());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Không nâng được read lock thành write lock: phải nhả ra rồi mới lấy.
+- Giữa lúc nhả và lúc lấy, thread khác có thể chen vào, nên kiểm tra lại.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Đây là double-checked locking với `ReadWriteLock`. Nhược điểm: trong lúc nạp, mọi người đọc đều phải chờ, kể cả đọc key khác. `ConcurrentHashMap.computeIfAbsent` chỉ khóa phần chứa key đó.
+
+```java
+rw.readLock().lock();
+try {
+    String found = map.get(key);
+    if (found != null) return found;
+} finally {
+    rw.readLock().unlock();          // phải nhả trước khi lấy write lock
+}
+rw.writeLock().lock();
+try {
+    String found = map.get(key);     // thread khác có thể vừa nạp xong
+    if (found == null) {
+        found = loader.apply(key);
+        map.put(key, found);
+    }
+    return found;
+} finally {
+    rw.writeLock().unlock();
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `ReentrantLock` làm cùng việc với `synchronized` nhưng linh hoạt hơn: `tryLock` có hoặc không có timeout, `lockInterruptibly`, chế độ công bằng, và nhiều `Condition`. Đổi lại phải tự `unlock()` trong `finally`. Mặc định dùng `synchronized`, chỉ chuyển sang `Lock` khi cần các khả năng đó. `ReadWriteLock` cho nhiều thread đọc cùng lúc và ghi độc quyền, hợp với dữ liệu đọc nhiều ghi ít, và không nâng được từ read lock lên write lock.

@@ -118,6 +118,172 @@ Không. Trình biên dịch chỉ nhìn kiểu khai báo `Animal`, mà `Animal` 
 Code phụ thuộc vào interface thì khi test có thể truyền vào một bản cài đặt giả (mock, stub) thay cho bản thật gọi database hoặc gọi API ngoài. Mockito tạo mock chính là bằng cách sinh ra một class cài đặt hoặc kế thừa kiểu cần mock, tức là dựa vào đa hình.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="DispatchPredict.java"
+public class DispatchPredict {
+    static class Animal {
+        String greet(Animal other) { return "Animal chào Animal"; }
+    }
+    static class Cat extends Animal {
+        @Override String greet(Animal other) { return "Cat chào Animal"; }
+        String greet(Cat other) { return "Cat chào Cat"; }
+    }
+
+    public static void main(String[] args) {
+        Animal a = new Animal();
+        Animal hidden = new Cat();
+        Cat cat = new Cat();
+        System.out.println(a.greet(cat));           // (1)
+        System.out.println(hidden.greet(a));        // (2)
+        System.out.println(hidden.greet(cat));      // (3)
+        System.out.println(cat.greet(hidden));      // (4)
+        System.out.println(cat.greet(cat));         // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Animal chào Animal
+Cat chào Animal
+Cat chào Animal
+Cat chào Animal
+Cat chào Cat
+```
+
+Làm hai bước: lúc **biên dịch** chọn chữ ký theo kiểu khai báo, lúc **chạy** chọn bản cài đặt theo object thật của đối tượng đứng trước dấu chấm.
+
+- (3) `hidden` khai báo là `Animal`, mà `Animal` chỉ có `greet(Animal)`. Chữ ký đã chốt là `greet(Animal)`, lúc chạy dùng bản của `Cat`. Bản `greet(Cat)` không được xét tới.
+- (4) Tham số `hidden` khai báo là `Animal`, nên chọn `greet(Animal)` dù object thật là `Cat`.
+- (5) Cả hai đều khai báo là `Cat`, nên chọn bản cụ thể nhất.
+</details>
+
+### 2. Sửa lỗi
+
+Cửa hàng thêm hình thức giao `Drone`, chương trình vẫn biên dịch nhưng giao hàng miễn phí. Sửa để lỗi kiểu này bị trình biên dịch phát hiện.
+
+```java title="ShippingBug.java"
+import java.util.List;
+
+public class ShippingBug {
+    interface Shipping { }
+    record Standard() implements Shipping { }
+    record Express() implements Shipping { }
+    record Drone() implements Shipping { }
+
+    static int fee(Shipping s) {
+        if (s instanceof Standard) return 20_000;
+        if (s instanceof Express) return 50_000;
+        return 0;
+    }
+
+    public static void main(String[] args) {
+        for (Shipping s : List.of(new Standard(), new Express(), new Drone())) {
+            System.out.println(s + ": " + fee(s));
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Chuỗi `if instanceof` có nhánh cuối `return 0` nên loại mới bị bỏ quên trong im lặng. Khi `fee()` là method của interface, class mới không cài đặt thì không biên dịch được.
+
+Cách khác: khai báo `sealed interface Shipping` rồi dùng `switch` không có `default`. Hợp khi bạn muốn gom logic vào một chỗ và danh sách loại là cố định.
+
+```java
+interface Shipping { int fee(); }
+record Standard() implements Shipping { public int fee() { return 20_000; } }
+record Express() implements Shipping { public int fee() { return 50_000; } }
+record Drone() implements Shipping { public int fee() { return 90_000; } }
+
+static int fee(Shipping s) { return s.fee(); }
+```
+</details>
+
+### 3. Tự viết
+
+Viết ba khuyến mãi cùng cài `Promotion`, và `bestPrice` chọn giá thấp nhất cho khách. Giá không bao giờ dưới 0.
+
+```java title="PromotionDemo.java"
+import java.util.List;
+
+public class PromotionDemo {
+    interface Promotion { long apply(long price); }
+
+    // TODO: sửa ba class
+    record PercentOff(int percent) implements Promotion {
+        public long apply(long price) { return price; }
+    }
+    record AmountOff(long amount) implements Promotion {
+        public long apply(long price) { return price; }
+    }
+    /** Chỉ áp dụng khuyến mãi bên trong khi giá từ min trở lên. */
+    record OnlyAbove(long min, Promotion inner) implements Promotion {
+        public long apply(long price) { return price; }
+    }
+
+    static long bestPrice(long price, List<Promotion> promotions) { return price; }
+
+    public static void main(String[] args) {
+        check("giảm 10%", 90_000L, new PercentOff(10).apply(100_000));
+        check("giảm tiền không xuống dưới 0", 0L, new AmountOff(50_000).apply(30_000));
+        Promotion big = new OnlyAbove(200_000, new AmountOff(80_000));
+        check("chưa đủ điều kiện", 100_000L, big.apply(100_000));
+        check("đủ điều kiện", 120_000L, big.apply(200_000));
+        List<Promotion> all = List.of(new PercentOff(10), new AmountOff(15_000), big);
+        check("giá tốt nhất cho đơn nhỏ", 85_000L, bestPrice(100_000, all));
+        check("giá tốt nhất cho đơn lớn", 220_000L, bestPrice(300_000, all));
+        check("không có khuyến mãi", 100_000L, bestPrice(100_000, List.of()));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `OnlyAbove` không cần biết bên trong là loại nào, chỉ gọi `inner.apply`.
+- `bestPrice` không được có `instanceof`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Thêm khuyến mãi mới chỉ cần viết thêm một class. `bestPrice` không phải sửa dòng nào.
+
+```java
+record PercentOff(int percent) implements Promotion {
+    public long apply(long price) { return price - price * percent / 100; }
+}
+record AmountOff(long amount) implements Promotion {
+    public long apply(long price) { return Math.max(0, price - amount); }
+}
+/** Chỉ áp dụng khuyến mãi bên trong khi giá từ min trở lên. */
+record OnlyAbove(long min, Promotion inner) implements Promotion {
+    public long apply(long price) { return price >= min ? inner.apply(price) : price; }
+}
+
+static long bestPrice(long price, List<Promotion> promotions) {
+    long best = price;
+    for (Promotion p : promotions) best = Math.min(best, p.apply(price));
+    return best;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Đa hình là cùng một lời gọi nhưng hành vi khác nhau tùy object thật. Đa hình lúc biên dịch là overloading, chọn theo kiểu khai báo. Đa hình lúc chạy là overriding, JVM dùng dynamic dispatch để gọi method của class thật. Nhờ đa hình, ta lập trình theo interface, thay chuỗi if/else bằng các class cài đặt riêng, và Spring có thể inject hay bọc proxy quanh bean.

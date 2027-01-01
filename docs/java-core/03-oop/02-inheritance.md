@@ -140,6 +140,167 @@ Khi constructor lớp cha chạy, phần của lớp con **chưa được khởi
 Từ `java.lang.Object`, kể cả khi không viết `extends`. Vì vậy object nào cũng có `equals`, `hashCode`, `toString`, `getClass`, `wait`/`notify`...
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="InheritPredict.java"
+public class InheritPredict {
+    static class Parent {
+        String name = "cha";
+        Parent() { System.out.println("Parent " + describe()); }
+        String describe() { return "P"; }
+        static String kind() { return "static cha"; }
+    }
+    static class Child extends Parent {
+        String name = "con";
+        private final int size;
+        private String tag = "xong";
+        Child(int size) {
+            super();
+            this.size = size;
+            System.out.println("Child " + describe());
+        }
+        @Override String describe() { return "C" + size + tag; }
+        static String kind() { return "static con"; }
+    }
+
+    public static void main(String[] args) {
+        Parent p = new Child(5);                        // (1)
+        System.out.println(p.name);                     // (2)
+        System.out.println(((Child) p).name);           // (3)
+        System.out.println(p.describe());               // (4)
+        System.out.println(Parent.kind() + ", " + Child.kind()); // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Parent C0null
+Child C5xong
+cha
+con
+C5xong
+static cha, static con
+```
+
+- (1) Constructor của `Parent` chạy trước và gọi `describe()` đã bị override, lúc `size` và `tag` **chưa được gán**. Vì vậy ra `C0null`. Đừng gọi method có thể bị override trong constructor.
+- (2), (3) Field không có đa hình, được chọn theo kiểu khai báo của biến.
+- (4) Method thì theo object thật.
+- (5) Method `static` chỉ bị che, không bị override.
+</details>
+
+### 2. Sửa lỗi
+
+Set này đếm số lần thêm phần tử, nhưng thêm 3 phần tử lại báo 6.
+
+```java title="CountingSet.java"
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+
+public class CountingSet<E> extends HashSet<E> {
+    private int added = 0;
+
+    @Override public boolean add(E e) {
+        added++;
+        return super.add(e);
+    }
+    @Override public boolean addAll(Collection<? extends E> c) {
+        added += c.size();
+        return super.addAll(c);
+    }
+
+    public static void main(String[] args) {
+        CountingSet<String> s = new CountingSet<>();
+        s.addAll(List.of("a", "b", "c"));
+        System.out.println("Đã thêm: " + s.added + " (mong đợi 3)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`HashSet.addAll` gọi `add` cho từng phần tử, mà `add` đã bị override nên mỗi phần tử bị đếm hai lần.
+
+Xóa `addAll` thì ra kết quả đúng, nhưng giờ class phụ thuộc vào việc lớp cha **cài đặt bên trong** thế nào. Nếu JDK đổi cách làm, class sẽ sai trở lại. Bài tiếp theo sửa tận gốc.
+
+```java
+// Không override addAll: bản của lớp cha gọi lại add() cho từng phần tử
+```
+</details>
+
+### 3. Tự viết
+
+Viết lại `CountingSet` bằng **composition**: giữ một `Set` bên trong thay vì kế thừa. Kết quả phải đúng với bất kỳ loại `Set` nào.
+
+```java title="CountingWrapper.java"
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+public class CountingWrapper<E> {
+    private final Set<E> inner;
+    private int added = 0;
+
+    CountingWrapper(Set<E> inner) { this.inner = inner; }
+
+    boolean add(E e) { return false; }                              // TODO
+    boolean addAll(Collection<? extends E> c) { return false; }     // TODO
+    boolean contains(E e) { return false; }                         // TODO
+    int added() { return added; }
+
+    public static void main(String[] args) {
+        CountingWrapper<String> h = new CountingWrapper<>(new HashSet<>());
+        check("addAll trả về true khi có thay đổi", true, h.addAll(List.of("a", "b", "c")));
+        check("đếm đúng", 3, h.added());
+        check("thêm trùng trả về false", false, h.add("a"));
+        check("lần thêm trùng vẫn được đếm", 4, h.added());
+        check("contains", true, h.contains("b"));
+        CountingWrapper<Integer> t = new CountingWrapper<>(new TreeSet<>());
+        t.addAll(List.of(3, 1, 2));
+        check("dùng được với TreeSet", 3, t.added());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Mỗi method chỉ cần đếm rồi chuyển lời gọi cho `inner`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Composition chỉ dựa vào **hợp đồng** của `Set`, không dựa vào cách nó được viết bên trong. Đổi lại, class này không phải là một `Set`. Muốn truyền vào chỗ cần `Set` thì phải `implements Set<E>` và chuyển tiếp mọi method.
+
+```java
+boolean add(E e) {
+    added++;
+    return inner.add(e);
+}
+boolean addAll(Collection<? extends E> c) {
+    added += c.size();
+    return inner.addAll(c);     // inner gọi add() của chính nó, không phải của class này
+}
+boolean contains(E e) { return inner.contains(e); }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Kế thừa thể hiện quan hệ "is-a": lớp con dùng lại và mở rộng lớp cha, nhưng không kế thừa constructor và không truy cập được thành phần private. Java chỉ cho kế thừa một class để tránh vấn đề kim cương, nhưng cho cài đặt nhiều interface. Override được quyết định lúc chạy theo kiểu thật của object, overload được quyết định lúc biên dịch. Kế thừa tạo liên kết chặt, nên khi chỉ muốn dùng lại code thì ưu tiên composition.

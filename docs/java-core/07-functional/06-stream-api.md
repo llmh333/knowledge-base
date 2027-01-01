@@ -215,6 +215,179 @@ Kết quả như nhau. Bản `mapToLong` dùng `LongStream` nên làm việc v�
 `words.stream().collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))`, trả về `Map<String, Long>`.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="StreamPredict.java"
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+public class StreamPredict {
+    public static void main(String[] args) {
+        long n = Stream.of(5, 3, 8, 1)
+                .peek(x -> System.out.print("p" + x + " "))
+                .filter(x -> x > 2)
+                .peek(x -> System.out.print("f" + x + " "))
+                .limit(2)
+                .mapToInt(x -> x).sum();
+        System.out.println("= " + n);                                       // (1)
+        Stream.of(3, 1, 2)
+                .peek(x -> System.out.print("a" + x + " "))
+                .sorted()
+                .peek(x -> System.out.print("b" + x + " "))
+                .findFirst();
+        System.out.println();                                               // (2)
+        System.out.println(Stream.of(List.of(1, 2), List.of(3)).flatMap(List::stream).map(x -> x * x).toList()); // (3)
+        System.out.println(IntStream.range(0, 0).max().isPresent());        // (4)
+        System.out.println(Stream.of().allMatch(x -> false));               // (5)
+        System.out.println(IntStream.iterate(1, x -> x * 3).takeWhile(x -> x < 50).sum()); // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+p5 f5 p3 f3 = 8
+a3 a1 a2 b1 
+[1, 4, 9]
+false
+true
+40
+```
+
+- (1) Mỗi phần tử đi hết pipeline rồi mới tới phần tử kế tiếp. Đủ 2 phần tử thì dừng, nên 8 và 1 không được đọc.
+- (2) `sorted` phải nhận **đủ** phần tử mới xếp được, nên `a` chạy hết 3 lần. Sau đó chỉ cần một phần tử.
+- (4) Không có phần tử thì không có giá trị lớn nhất, nên trả về Optional rỗng.
+- (5) "Mọi phần tử đều thỏa" luôn đúng khi không có phần tử nào.
+- (6) 1 + 3 + 9 + 27. `takeWhile` cắt được stream vô hạn.
+</details>
+
+### 2. Sửa lỗi
+
+Báo cáo "3 sản phẩm bán chạy nhất" ra kết quả sai. Sửa thứ tự các bước.
+
+```java title="TopThreeBug.java"
+import java.util.Comparator;
+import java.util.List;
+
+public class TopThreeBug {
+    record Product(String name, int sold, boolean active) { }
+
+    public static void main(String[] args) {
+        List<Product> products = List.of(
+                new Product("bút", 10, true), new Product("vở", 50, false),
+                new Product("thước", 20, true), new Product("cặp", 90, true),
+                new Product("mực", 70, true));
+        List<String> top = products.stream()
+                .limit(3)
+                .sorted(Comparator.comparingInt(Product::sold).reversed())
+                .filter(Product::active)
+                .map(Product::name)
+                .toList();
+        System.out.println(top + " (mong đợi [cặp, mực, thước])");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Các bước chạy đúng theo thứ tự viết. `limit(3)` đặt đầu tiên chỉ lấy 3 sản phẩm đầu danh sách, không phải 3 sản phẩm bán chạy. Thứ tự đúng: lọc, sắp xếp, rồi mới cắt. Lọc trước cũng giúp `sorted` làm ít việc hơn.
+
+```java
+.filter(Product::active)
+.sorted(Comparator.comparingInt(Product::sold).reversed())
+.limit(3)
+```
+</details>
+
+### 3. Tự viết
+
+Viết ba báo cáo từ danh sách bán hàng, mỗi báo cáo một pipeline, không dùng vòng lặp.
+
+```java title="SalesReport.java"
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+public class SalesReport {
+    record Sale(String category, String product, int quantity, long price) {
+        long revenue() { return quantity * price; }
+    }
+
+    /** Doanh thu theo loại hàng, loại hàng xếp theo tên. */
+    static Map<String, Long> revenueByCategory(List<Sale> sales) { return Map.of(); }        // TODO
+    /** Sản phẩm có tổng doanh thu cao nhất, gộp các lần bán. Không có dữ liệu thì "không có". */
+    static String bestProduct(List<Sale> sales) { return ""; }                               // TODO
+    /** Tên các sản phẩm theo loại, không trùng, xếp theo tên, nối bằng dấu phẩy. */
+    static Map<String, String> productNames(List<Sale> sales) { return Map.of(); }           // TODO
+
+    public static void main(String[] args) {
+        List<Sale> sales = List.of(
+                new Sale("văn phòng", "vở", 2, 10), new Sale("điện tử", "chuột", 1, 50),
+                new Sale("văn phòng", "bút", 30, 2), new Sale("văn phòng", "vở", 5, 10));
+        check("doanh thu theo loại", "{văn phòng=130, điện tử=50}", revenueByCategory(sales).toString());
+        check("sản phẩm tốt nhất", "vở", bestProduct(sales));
+        check("không có dữ liệu", "không có", bestProduct(List.of()));
+        check("tên sản phẩm", "{văn phòng=bút, vở, điện tử=chuột}", productNames(sales).toString());
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `groupingBy(khóa, TreeMap::new, bộ gom)` cho ra map đã sắp xếp theo khóa.
+- Muốn tìm nhóm lớn nhất: gom nhóm trước, rồi mở một stream mới trên `entrySet()`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+`bestProduct` cần hai pipeline nối nhau: pipeline đầu gộp các lần bán, pipeline sau tìm giá trị lớn nhất. Nếu chỉ tìm lần bán lớn nhất thì ra `bút` (60), dù tổng của `vở` là 70.
+
+```java
+/** Doanh thu theo loại hàng, loại hàng xếp theo tên. */
+static Map<String, Long> revenueByCategory(List<Sale> sales) {
+    return sales.stream().collect(Collectors.groupingBy(
+            Sale::category, TreeMap::new, Collectors.summingLong(Sale::revenue)));
+}
+
+/** Sản phẩm có tổng doanh thu cao nhất, gộp các lần bán. Không có dữ liệu thì "không có". */
+static String bestProduct(List<Sale> sales) {
+    return sales.stream()
+            .collect(Collectors.groupingBy(Sale::product, Collectors.summingLong(Sale::revenue)))
+            .entrySet().stream()
+            .max(Map.Entry.comparingByValue())
+            .map(Map.Entry::getKey)
+            .orElse("không có");
+}
+
+/** Tên các sản phẩm theo loại, không trùng, xếp theo tên, nối bằng dấu phẩy. */
+static Map<String, String> productNames(List<Sale> sales) {
+    return sales.stream()
+            .sorted(Comparator.comparing(Sale::product))
+            .collect(Collectors.groupingBy(Sale::category, TreeMap::new,
+                    Collectors.collectingAndThen(
+                            Collectors.mapping(Sale::product, Collectors.toList()),
+                            names -> names.stream().distinct().collect(Collectors.joining(", ")))));
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Stream là pipeline xử lý dữ liệu, không lưu trữ, không sửa nguồn, và chỉ dùng được một lần. Thao tác trung gian (`filter`, `map`, `flatMap`, `sorted`) là lười, chỉ chạy khi gặp thao tác kết thúc (`toList`, `collect`, `count`...), và các phần tử đi qua pipeline từng phần tử một nên có thể ngắn mạch. `map` biến 1 thành 1, `flatMap` biến 1 thành nhiều rồi trải phẳng. Dùng `groupingBy`, `partitioningBy`, `toMap` (nhớ hàm gộp khi trùng key). Kết quả có thể không tồn tại thì trả về `Optional`. Parallel stream chỉ hợp với tác vụ CPU nặng trên dữ liệu lớn, gần như không dùng trong backend.

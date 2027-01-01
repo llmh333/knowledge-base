@@ -149,6 +149,174 @@ public class FilesDemo {
 `/uploads/../etc/passwd`, và sau khi `normalize()` là `/etc/passwd`, nằm ngoài thư mục `uploads`. Đây là lỗ hổng path traversal. Phải chuẩn hóa rồi kiểm tra `result.startsWith(Path.of("/uploads"))`, hoặc chỉ dùng phần tên file (`getFileName()`), hoặc tự sinh tên file mới.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Các đường dẫn này không cần tồn tại. Hàm `p` đổi dấu `\` thành `/` để kết quả giống nhau trên Windows và Linux.
+
+```java title="PathPredict.java"
+import java.nio.file.Path;
+
+public class PathPredict {
+    static void p(Object o) { System.out.println(String.valueOf(o).replace('\\', '/')); }
+
+    public static void main(String[] args) {
+        Path base = Path.of("data", "orders");
+        p(base.resolve("2026/a.csv"));                             // (1)
+        p(base.resolve("/tmp/a.csv"));                             // (2)
+        p(base.resolveSibling("users"));                           // (3)
+        p(base.resolve("../secret/./x.txt").normalize());          // (4)
+        p(Path.of("data/orders").relativize(Path.of("data/users/u.csv"))); // (5)
+        Path file = Path.of("a/b/report.tar.gz");
+        p(file.getFileName() + " " + file.getParent() + " " + file.getNameCount()); // (6)
+        p(Path.of("data/orders-old").startsWith("data/orders"));   // (7)
+        p("data/orders-old".startsWith("data/orders"));            // (8)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+data/orders/2026/a.csv
+/tmp/a.csv
+data/users
+data/secret/x.txt
+../users/u.csv
+report.tar.gz a/b 3
+false
+true
+```
+
+- (2) `resolve` với đường dẫn bắt đầu từ gốc thì **bỏ hẳn** phần bên trái. Nếu phần này do người dùng gửi lên thì rất nguy hiểm.
+- (4) `normalize` xử lý `..` và `.` trên chuỗi, không đụng tới ổ đĩa.
+- (5) Đường đi từ thư mục thứ nhất tới file thứ hai.
+- (7) `Path.startsWith` so sánh từng **thành phần**, (8) còn `String.startsWith` so sánh từng ký tự.
+</details>
+
+### 2. Sửa lỗi
+
+Chỉ được đọc file trong thư mục `uploads`, nhưng hai kiểu tấn công dưới đây vẫn lọt.
+
+```java title="UploadGuard.java"
+import java.nio.file.Path;
+
+public class UploadGuard {
+    static final Path ROOT = Path.of("/srv/uploads");
+
+    static boolean allowed(String name) {
+        Path target = ROOT.resolve(name);
+        return target.toString().startsWith(ROOT.toString());
+    }
+
+    public static void main(String[] args) {
+        System.out.println("anh.png: " + allowed("anh.png") + " (mong đợi true)");
+        System.out.println("../../etc/passwd: " + allowed("../../etc/passwd") + " (mong đợi false)");
+        System.out.println("../uploads-private/a: " + allowed("../uploads-private/a") + " (mong đợi false)");
+        System.out.println("/etc/passwd: " + allowed("/etc/passwd") + " (mong đợi false)");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Không `normalize` thì chuỗi vẫn bắt đầu bằng `/srv/uploads` dù có `..` phía sau. Chỉ `normalize` mà vẫn so bằng chuỗi thì `/srv/uploads-private` lọt qua. Cần cả hai: `normalize()` và `Path.startsWith`.
+
+An toàn hơn nữa là không dùng tên do người dùng đặt: tự sinh tên file, còn tên gốc thì lưu vào database.
+
+```java
+Path target = ROOT.resolve(name).normalize();
+return target.startsWith(ROOT) && !target.equals(ROOT);
+```
+</details>
+
+### 3. Tự viết
+
+Viết `sizeByExtension`: tổng dung lượng theo phần mở rộng của mọi file trong thư mục, kể cả thư mục con. Không có phần mở rộng thì gom vào `"khác"`.
+
+```java title="SizeByExtension.java"
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class SizeByExtension {
+    static Map<String, Long> sizeByExtension(Path root) throws IOException {
+        return Map.of();    // TODO
+    }
+
+    public static void main(String[] args) throws IOException {
+        Path root = Files.createTempDirectory("size-demo");
+        try {
+            Files.createDirectories(root.resolve("sub/deep.d"));
+            Files.writeString(root.resolve("a.txt"), "12345");
+            Files.writeString(root.resolve("sub/b.TXT"), "123");
+            Files.writeString(root.resolve("sub/deep.d/c.log"), "1234567");
+            Files.writeString(root.resolve("README"), "12");
+            Files.writeString(root.resolve(".gitignore"), "1");
+            check("theo phần mở rộng", "{khác=3, log=7, txt=8}", sizeByExtension(root).toString());
+            Path empty = Files.createDirectory(root.resolve("empty"));
+            check("thư mục rỗng", Map.of(), sizeByExtension(empty));
+        } finally {
+            try (Stream<Path> all = Files.walk(root)) {
+                all.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `Files.walk` trả về cả thư mục, phải lọc bằng `isRegularFile`, và phải được đóng.
+- `Files.size` ném `IOException`, nên cần bọc lại khi dùng trong Stream.
+- Với `.gitignore`, dấu chấm ở vị trí 0 không phải phần mở rộng.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Điều kiện `dot <= 0` gộp hai trường hợp: không có dấu chấm (-1), và dấu chấm ở đầu (0).
+
+```java
+static Map<String, Long> sizeByExtension(Path root) throws IOException {
+    try (Stream<Path> files = Files.walk(root)) {
+        return files.filter(Files::isRegularFile)
+                .collect(Collectors.groupingBy(SizeByExtension::extension, TreeMap::new,
+                        Collectors.summingLong(SizeByExtension::size)));
+    }
+}
+
+static String extension(Path file) {
+    String name = file.getFileName().toString();
+    int dot = name.lastIndexOf('.');
+    return dot <= 0 ? "khác" : name.substring(dot + 1).toLowerCase();
+}
+
+static long size(Path file) {
+    try {
+        return Files.size(file);
+    } catch (IOException e) {
+        throw new UncheckedIOException(e);
+    }
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `Path` đại diện cho đường dẫn và thay thế `java.io.File`. Các thao tác `resolve`, `normalize`, `relativize` làm việc với đường dẫn mà không cần file tồn tại. Class `Files` đọc và ghi file bằng một dòng (`readString`, `writeString`), copy, move, xóa, và báo lỗi bằng exception cụ thể. `readAllLines` nạp cả file vào bộ nhớ, nên với file lớn hãy dùng `Files.lines` hoặc `newBufferedReader`. Stream trả về từ `lines`, `list`, `walk` phải được đóng.

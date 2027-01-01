@@ -156,6 +156,193 @@ Không. Method instance khóa trên `this`, method static khóa trên object `Cl
 Không đủ. Thread gọi `get()` không lấy lock, nên không có happens-before với `set()`, và có thể đọc phải giá trị cũ. Hoặc đồng bộ cả hai, hoặc khai báo field là `volatile` (nếu chỉ cần visibility).
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+`Thread.holdsLock(x)` cho biết thread hiện tại có đang giữ khóa của `x` không.
+
+```java title="WhichLock.java"
+public class WhichLock {
+    private final Object lock = new Object();
+
+    synchronized void instance()      { report("instance"); }
+    static synchronized void shared() { System.out.println("static: class=" + Thread.holdsLock(WhichLock.class)); }
+    void block() {
+        synchronized (lock) { report("block"); }
+    }
+    synchronized void nested() {
+        synchronized (lock) { report("nested"); }
+        report("sau nested");
+    }
+    void none() { report("none"); }
+
+    private void report(String name) {
+        System.out.println(name + ": this=" + Thread.holdsLock(this)
+                + " lock=" + Thread.holdsLock(lock)
+                + " class=" + Thread.holdsLock(WhichLock.class));
+    }
+
+    public static void main(String[] args) {
+        WhichLock w = new WhichLock();
+        w.instance();    // (1)
+        shared();        // (2)
+        w.block();       // (3)
+        w.nested();      // (4)
+        w.none();        // (5)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+instance: this=true lock=false class=false
+static: class=true
+block: this=false lock=true class=false
+nested: this=true lock=true class=false
+sau nested: this=true lock=false class=false
+none: this=false lock=false class=false
+```
+
+- (1) Method instance khóa trên `this`. (2) Method `static` khóa trên object `Class`.
+- (3) Khối `synchronized (lock)` chỉ khóa `lock`, không khóa `this`.
+- Vì vậy `instance()`, `shared()` và `block()` **không chặn lẫn nhau**. Nếu cả ba cùng sửa một biến thì biến đó không được bảo vệ.
+- (4) Ra khỏi khối trong thì khóa `lock` được nhả ngay, còn khóa `this` giữ tới hết method.
+</details>
+
+### 2. Sửa lỗi
+
+Có `synchronized` mà vẫn mất lượt đếm.
+
+```java title="MovingLock.java"
+public class MovingLock {
+    static Integer count = 0;
+
+    static void work() {
+        for (int i = 0; i < 100_000; i++) {
+            synchronized (count) {
+                count++;
+            }
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread[] threads = new Thread[4];
+        for (int i = 0; i < threads.length; i++) {
+            threads[i] = new Thread(MovingLock::work);
+            threads[i].start();
+        }
+        for (Thread t : threads) t.join();
+        System.out.println(count == 400_000 ? "Đủ 400000" : "Thiếu lượt đếm");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+`Integer` là immutable. `count++` tạo object mới và gán lại biến, nên mỗi thread khóa trên một object khác nhau. Khóa phải là một object **cố định**: `private static final`. Trình biên dịch cũng cảnh báo việc khóa trên `Integer`.
+
+```java
+static final Object lock = new Object();
+
+synchronized (lock) {
+```
+</details>
+
+### 3. Tự viết
+
+Viết `Lazy<T>`: giá trị chỉ được tạo khi cần, và chỉ tạo **đúng một lần** dù nhiều thread cùng gọi. Sau khi có giá trị thì đọc không cần khóa.
+
+```java title="LazyDemo.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+public class LazyDemo {
+    static class Lazy<T> {
+        private final Supplier<T> source;
+        private T value;
+        Lazy(Supplier<T> source) { this.source = source; }
+
+        T get() {
+            if (value == null) value = source.get();    // TODO: chưa an toàn
+            return value;
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        AtomicInteger created = new AtomicInteger();
+        Lazy<String> lazy = new Lazy<>(() -> {
+            created.incrementAndGet();
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new String("kết nối");
+        });
+        check("chưa gọi thì chưa tạo", 0, created.get());
+
+        String[] seen = new String[20];
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < seen.length; i++) {
+            int index = i;
+            Thread t = new Thread(() -> seen[index] = lazy.get());
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+        boolean same = true;
+        for (String s : seen) same &= s == seen[0];
+        check("chỉ tạo một lần", 1, created.get());
+        check("mọi thread nhận cùng một object", true, same);
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- Kiểm tra lần một không khóa, lấy khóa, kiểm tra lần hai.
+- Field phải là `volatile`.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Lần kiểm tra thứ hai cần thiết vì nhiều thread có thể cùng qua được lần đầu, rồi xếp hàng ở khóa. Thiếu `volatile` thì thread khác có thể thấy một object chưa khởi tạo xong.
+
+Hạn chế của bản này: nếu `source` trả về `null` thì sẽ bị gọi lại.
+
+```java
+private volatile T value;
+Lazy(Supplier<T> source) { this.source = source; }
+
+T get() {
+    T result = value;
+    if (result == null) {
+        synchronized (this) {
+            result = value;
+            if (result == null) {
+                result = source.get();
+                value = result;
+            }
+        }
+    }
+    return result;
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > `synchronized` đảm bảo loại trừ lẫn nhau và visibility. Method instance khóa trên `this`, method static khóa trên object `Class`, khối lệnh khóa trên object được chỉ định. Nên khóa trên một object lock riêng tư và `final`. Monitor lock là reentrant. `volatile` chỉ đảm bảo visibility và thứ tự, không làm `count++` thành atomic, và đủ dùng khi chỉ một thread ghi hoặc giá trị ghi không phụ thuộc giá trị cũ. Double-checked locking bắt buộc dùng `volatile` để tránh thấy object chưa khởi tạo xong.

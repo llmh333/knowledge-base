@@ -211,6 +211,187 @@ Tối đa **5**. Pool chỉ tạo thêm thread vượt core khi hàng đợi đ�
 Nếu task bị treo (ví dụ API bên ngoài không trả lời), thread xử lý request bị chặn mãi. Nhiều request như vậy sẽ chiếm hết thread của server. Luôn dùng `get(timeout, unit)` và đặt timeout cho cả các lời gọi mạng bên trong task.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+Pool có 1 core thread, tối đa 3 thread, hàng đợi 2 chỗ. Gửi lần lượt 7 task, không task nào kết thúc trong lúc gửi.
+
+```java title="PoolPredict.java"
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class PoolPredict {
+    public static void main(String[] args) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 3, 10, TimeUnit.SECONDS, new ArrayBlockingQueue<>(2));
+        CountDownLatch finish = new CountDownLatch(1);
+        for (int i = 1; i <= 7; i++) {
+            String note = "nhận";
+            try {
+                pool.execute(() -> {
+                    try { finish.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                });
+            } catch (RejectedExecutionException e) {
+                note = "TỪ CHỐI";
+            }
+            System.out.println("task " + i + ": " + note + ", thread=" + pool.getPoolSize()
+                    + ", chờ=" + pool.getQueue().size());
+        }
+        finish.countDown();
+        pool.shutdown();
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+task 1: nhận, thread=1, chờ=0
+task 2: nhận, thread=1, chờ=1
+task 3: nhận, thread=1, chờ=2
+task 4: nhận, thread=2, chờ=2
+task 5: nhận, thread=3, chờ=2
+task 6: TỪ CHỐI, thread=3, chờ=2
+task 7: TỪ CHỐI, thread=3, chờ=2
+```
+
+Thứ tự là: đủ core thread, rồi **đầy hàng đợi**, rồi mới tạo thêm thread, cuối cùng là từ chối. Nhiều người tưởng pool tạo đủ 3 thread trước rồi mới xếp hàng.
+
+Hệ quả: hàng đợi không giới hạn thì `maximumPoolSize` không bao giờ có tác dụng.
+</details>
+
+### 2. Sửa lỗi
+
+Việc kiểm tra định kỳ dừng hẳn sau một lần lỗi, không có thông báo nào.
+
+```java title="SilentStop.java"
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class SilentStop {
+    static final AtomicInteger runs = new AtomicInteger();
+
+    static void healthCheck() {
+        if (runs.incrementAndGet() == 2) throw new IllegalStateException("mất kết nối");
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(SilentStop::healthCheck, 0, 50, TimeUnit.MILLISECONDS);
+        Thread.sleep(1000);
+        scheduler.shutdownNow();
+        System.out.println(runs.get() > 5 ? "Vẫn chạy đều" : "Chỉ chạy " + runs.get() + " lần rồi dừng");
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Theo tài liệu của `scheduleAtFixedRate`, một lần chạy ném exception thì các lần sau bị hủy. Exception nằm trong `Future` mà không ai đọc. Task định kỳ phải tự bắt exception và ghi log.
+
+```java
+scheduler.scheduleAtFixedRate(() -> {
+    try {
+        healthCheck();
+    } catch (RuntimeException e) {
+        System.out.println("Lỗi kiểm tra: " + e.getMessage());
+    }
+}, 0, 50, TimeUnit.MILLISECONDS);
+```
+</details>
+
+### 3. Tự viết
+
+Viết `mapParallel`: áp dụng hàm cho từng phần tử trên tối đa `threads` thread, giữ đúng thứ tự. Nếu hàm ném `RuntimeException` thì bên gọi nhận được **chính exception đó**. Pool luôn được đóng.
+
+```java title="MapParallel.java"
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
+public class MapParallel {
+    static <T, R> List<R> mapParallel(List<T> items, int threads, Function<T, R> f) throws InterruptedException {
+        return List.of();    // TODO
+    }
+
+    static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        check("giữ thứ tự", List.of(30, 10, 20), mapParallel(List.of(3, 1, 2), 3, x -> {
+            sleep(x * 20L);
+            return x * 10;
+        }));
+        AtomicInteger running = new AtomicInteger(), max = new AtomicInteger();
+        mapParallel(List.of(1, 2, 3, 4, 5, 6), 2, x -> {
+            max.accumulateAndGet(running.incrementAndGet(), Math::max);
+            sleep(100);
+            running.decrementAndGet();
+            return x;
+        });
+        check("tối đa 2 việc cùng lúc", 2, max.get());
+        String error = "không lỗi";
+        try {
+            mapParallel(List.of(1, 0), 2, x -> 10 / x);
+        } catch (RuntimeException e) {
+            error = e.getClass().getSimpleName();
+        }
+        check("nhận exception gốc", "ArithmeticException", error);
+        check("danh sách rỗng", List.of(), mapParallel(List.<Integer>of(), 2, x -> x));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- `invokeAll` trả về danh sách `Future` theo đúng thứ tự task.
+- `future.get()` bọc lỗi trong `ExecutionException`, exception gốc nằm ở `getCause()`.
+- Từ Java 19, `ExecutorService` dùng được với try-with-resources.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Tạo pool mới mỗi lần gọi thì tiện nhưng tốn kém. Trong ứng dụng thật, pool thường được tạo một lần và truyền vào.
+
+```java
+try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+    List<Callable<R>> tasks = new ArrayList<>();
+    for (T item : items) tasks.add(() -> f.apply(item));
+    List<R> results = new ArrayList<>();
+    for (Future<R> future : pool.invokeAll(tasks)) results.add(future.get());
+    return results;
+} catch (ExecutionException e) {
+    if (e.getCause() instanceof RuntimeException original) throw original;
+    throw new IllegalStateException(e.getCause());
+}
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Thread pool dùng lại một số lượng thread giới hạn để chạy các task lấy từ hàng đợi, tránh chi phí tạo thread và tránh tạo quá nhiều thread. `submit` trả về `Future` và giữ exception bên trong nó, `execute` thì không. `ThreadPoolExecutor` xử lý task mới theo thứ tự: chưa đủ core thì tạo thread, rồi đưa vào hàng đợi, hàng đợi đầy mới tạo thêm thread tới max, sau đó là từ chối. `newFixedThreadPool` có hàng đợi không giới hạn, `newCachedThreadPool` có số thread không giới hạn, nên trong production hãy tự cấu hình. Luôn `shutdown` pool.

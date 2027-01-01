@@ -116,6 +116,164 @@ Không. Record chỉ có các field được khai báo trong phần header (các
 Không. `equals` do trình biên dịch sinh ra kiểm tra cùng kiểu trước, rồi mới so sánh giá trị từng field.
 </details>
 
+## Thực hành
+
+### 1. Đoán kết quả
+
+
+
+```java title="RecordPredict.java"
+import java.util.Arrays;
+
+public class RecordPredict {
+    record Point(int x, int y) {
+        Point(int both) { this(both, both); }
+        double length() { return Math.sqrt(x * x + y * y); }
+    }
+    record Tags(String[] values) { }
+
+    public static void main(String[] args) {
+        Point p = new Point(3, 4);
+        System.out.println(p);                                        // (1)
+        System.out.println(p.length());                               // (2)
+        System.out.println(new Point(1).equals(new Point(1, 1)));     // (3)
+        System.out.println(new Point(1) == new Point(1));             // (4)
+        Tags a = new Tags(new String[]{"java"});
+        Tags b = new Tags(new String[]{"java"});
+        System.out.println(a.equals(b));                              // (5)
+        a.values()[0] = "sửa rồi";
+        System.out.println(Arrays.toString(a.values()));              // (6)
+    }
+}
+```
+
+<details>
+<summary>Kết quả và giải thích</summary>
+
+```text
+Point[x=3, y=4]
+5.0
+true
+false
+false
+[sửa rồi]
+```
+
+- (1) `toString` chỉ gồm các thành phần khai báo, không có `length()`.
+- (3) `equals` so sánh theo giá trị. (4) `==` vẫn so sánh địa chỉ.
+- (5) Record so sánh từng thành phần bằng `equals`, mà `equals` của mảng là so sánh địa chỉ.
+- (6) Accessor trả về chính mảng bên trong, nên bên ngoài sửa được. Vì hai lý do này, tránh dùng mảng làm thành phần của record. Dùng `List` thay thế.
+</details>
+
+### 2. Sửa lỗi
+
+Đơn hàng đã chốt nhưng số món vẫn thay đổi sau đó. Sửa trong record, không sửa `main`.
+
+```java title="FrozenOrder.java"
+import java.util.ArrayList;
+import java.util.List;
+
+public class FrozenOrder {
+    record Order(String id, List<String> items) {
+        Order {
+            if (items.isEmpty()) throw new IllegalArgumentException("Đơn rỗng");
+        }
+    }
+
+    public static void main(String[] args) {
+        List<String> cart = new ArrayList<>(List.of("sách"));
+        Order order = new Order("DH1", cart);
+        cart.clear();                                  // khách xóa giỏ hàng sau khi đặt
+        System.out.println(order.items() + " (mong đợi [sách])");
+        try {
+            order.items().add("quà lậu");
+            System.out.println("Thêm được từ bên ngoài: " + order.items());
+        } catch (UnsupportedOperationException e) {
+            System.out.println("Không sửa được từ bên ngoài");
+        }
+    }
+}
+```
+
+<details>
+<summary>Lời giải</summary>
+
+Record chỉ khóa tham chiếu, không khóa nội dung của list. `List.copyOf` vừa tách khỏi list gốc, vừa trả về list không sửa được. Chép **trước**, kiểm tra **sau**: nếu thread khác sửa list gốc giữa hai bước, dữ liệu đã kiểm tra vẫn là dữ liệu được lưu.
+
+```java
+Order {
+    items = List.copyOf(items);
+    if (items.isEmpty()) throw new IllegalArgumentException("Đơn rỗng");
+}
+```
+</details>
+
+### 3. Tự viết
+
+Viết record `DateRange`: từ chối khi `from` sau `to`, có `contains(date)` và `overlaps(other)`. Cả hai đầu đều tính vào khoảng.
+
+```java title="DateRangeDemo.java"
+import java.time.LocalDate;
+
+public class DateRangeDemo {
+    record DateRange(LocalDate from, LocalDate to) {
+        // TODO: thêm compact constructor để kiểm tra
+        boolean contains(LocalDate d) { return false; }        // TODO
+        boolean overlaps(DateRange o) { return false; }        // TODO
+    }
+
+    static LocalDate d(int day) { return LocalDate.of(2026, 1, day); }
+
+    static boolean rejected(int from, int to) {
+        try {
+            new DateRange(d(from), d(to));
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    public static void main(String[] args) {
+        DateRange r = new DateRange(d(10), d(20));
+        check("ngày ở giữa", true, r.contains(d(15)));
+        check("ngày đầu", true, r.contains(d(10)));
+        check("ngày cuối", true, r.contains(d(20)));
+        check("ngày bên ngoài", false, r.contains(d(21)));
+        check("chạm nhau một ngày", true, r.overlaps(new DateRange(d(20), d(25))));
+        check("nằm trọn bên trong", true, r.overlaps(new DateRange(d(12), d(13))));
+        check("tách rời", false, r.overlaps(new DateRange(d(21), d(25))));
+        check("khoảng một ngày được nhận", false, rejected(5, 5));
+        check("khoảng ngược bị từ chối", true, rejected(6, 5));
+    }
+
+    static void check(String name, Object expected, Object actual) {
+        boolean ok = java.util.Objects.equals(expected, actual);
+        System.out.println(ok ? "PASS " + name : "FAIL " + name + ": mong đợi " + expected + ", nhận " + actual);
+    }
+}
+```
+
+<details>
+<summary>Gợi ý</summary>
+
+- "Không trước `from` và không sau `to`" là cách viết `contains` tính cả hai đầu.
+- Hai khoảng **không** giao nhau khi khoảng này bắt đầu sau khi khoảng kia kết thúc. Phủ định điều đó.
+</details>
+
+<details>
+<summary>Lời giải</summary>
+
+Nhờ compact constructor, mọi `DateRange` tồn tại đều hợp lệ, nên `contains` và `overlaps` không phải kiểm tra lại.
+
+```java
+DateRange {
+    if (from.isAfter(to)) throw new IllegalArgumentException(from + " sau " + to);
+}
+boolean contains(LocalDate d) { return !d.isBefore(from) && !d.isAfter(to); }
+boolean overlaps(DateRange o) { return !from.isAfter(o.to) && !o.from.isAfter(to); }
+```
+</details>
+
 ## Tóm tắt 30 giây
 
 > Record là class `final` chỉ để chứa dữ liệu. Trình biên dịch tự sinh field `private final`, constructor, accessor, và `equals`/`hashCode`/`toString` theo giá trị. Dùng compact constructor để kiểm tra dữ liệu và copy phòng vệ, vì record chỉ immutable nông. Record rất hợp cho DTO và value object, nhưng không dùng làm JPA entity.
